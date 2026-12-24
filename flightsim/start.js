@@ -3,6 +3,8 @@
 (() => {
   const $ = id => document.getElementById(id);
   const start = $('start'), go = $('go'), bar = $('bar'), info = $('info'), full = $('full'), canvas = $('view');
+  // Görüntü ve dosyalar sayfadan sürüklenip ya da sağ tuşla kaydedilmesin.
+  for (const type of ['contextmenu', 'dragstart']) document.addEventListener(type, e => e.preventDefault());
   const phone = window.phone;                 // touch.js parmakla kullanılan cihazda doldurur
   const UPDATE = phone ? "Telefonunu ve tarayıcını güncelleyip yeniden dene (iPhone'da iOS 16.4 veya üstü gerekir)." : 'Güncel bir Chrome, Edge veya Firefox ile dene.';
   let next = run;
@@ -114,8 +116,8 @@
   // Telefonda ses ve tam ekran yeni bir dokunuş ister.
   function ready() {
     bar.hidden = true;
-    info.textContent = 'Solda gaz, flap ve fren, sağda kumanda kolu var. Kolu aşağı çekince burun kalkar. Boş yerde sürükleyince etrafa bakarsın.';
-    go.textContent = 'Uç';
+    info.textContent = 'Sonraki ekranda uçağını, kalkış yerini ve rotanı seç. Uçarken solda gaz, flap ve fren, sağda kumanda kolu olur; kolu aşağı çekince burun kalkar.';
+    go.textContent = 'Uçağını seç';
     go.hidden = false;
     next = () => { start.hidden = true; phone.begin(); };
   }
@@ -123,7 +125,7 @@
   go.addEventListener('click', () => next());
   canvas.addEventListener('webglcontextlost', () => fail('Cihaz belleği boşalttı ve görüntü kapandı.', () => location.reload()));
   if (phone) {
-    info.textContent = 'Eğitim uçağıyla kalkış, uçuş ve iniş. Ekrandaki kollarla kumanda edilir; telefonu yan tutmak daha rahattır.';
+    info.textContent = 'Uçağını ve havalimanını seç, haritada rotanı çiz, kalk ve in. Ekrandaki kollarla kumanda edilir; telefonu yan tutmak daha rahattır.';
     $('tip').textContent = phone.tip;
     $('tip').hidden = !phone.tip;
     return;

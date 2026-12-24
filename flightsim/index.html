@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#090b0f">
-  <meta name="description" content="Tarayıcıda çalışan uçuş simülatörü: kalkış, uçuş ve iniş.">
+  <meta name="description" content="Tarayıcıda çalışan uçuş simülatörü: sekiz uçak, beş havalimanı, kendi rotan.">
   <meta name="copyright" content="© İsmet Yüksel. Tüm hakları saklıdır.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,9 +15,9 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="manifest" href="app.webmanifest">
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="touch.css">
-  <script src="touch.js" defer></script>
-  <script src="start.js?v=2" defer></script>
+  <link rel="stylesheet" href="touch.css?v=3">
+  <script src="touch.js?v=3" defer></script>
+  <script src="start.js?v=3" defer></script>
 </head>
 <body>
   <main class="sim">
@@ -31,8 +31,16 @@
         <div><dt>İrtifa</dt><dd><b id="g-alt">0</b> ft</dd></div>
         <div><dt>Dikey</dt><dd><b id="g-vs">0</b> ft/dk</dd></div>
         <div><dt>Yön</dt><dd><b id="g-hdg">180</b>°</dd></div>
+        <div><dt>Yakıt</dt><dd><b id="g-fuel">%50</b></dd></div>
       </dl>
+      <div class="next" id="next" hidden>
+        <svg id="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 9h-5v11h-4V11H5z"/></svg>
+        <p><b id="n-name"></b><span id="n-far"></span></p>
+        <div class="papi" id="papi" role="img" aria-label="Süzülüş ışıkları" hidden><i></i><i></i><i></i><i></i></div>
+      </div>
       <div class="corner">
+        <button type="button" id="auto" aria-pressed="false">Otopilot</button>
+        <button type="button" id="map">Harita</button>
         <button type="button" id="camera">Kamera</button>
         <button type="button" id="more" aria-expanded="false" aria-controls="menu">Menü</button>
       </div>
@@ -49,13 +57,19 @@
           <button type="button" id="flap-up" aria-label="Flap topla">Flap −</button>
           <output id="g-flap" aria-label="Flap">%0</output>
           <button type="button" id="flap-down" aria-label="Flap aç">Flap +</button>
+          <button type="button" id="gear" aria-pressed="false" hidden>Takım</button>
           <button type="button" id="brake" class="brake">Fren</button>
         </div>
       </div>
       <div class="zone" id="zone"><div class="stick" id="stick"><i></i></div></div>
       <div class="menu" id="menu" hidden>
+        <button type="button" id="m-plane" class="wide">Uçak ve rota</button>
         <button type="button" id="m-runway">Pistten başla</button>
         <button type="button" id="m-approach">İnişe başla</button>
+        <button type="button" id="m-spoiler" aria-pressed="false">Hava freni</button>
+        <button type="button" id="m-parking" aria-pressed="false">Park freni</button>
+        <button type="button" id="trim-down">Fletner: burun −</button>
+        <button type="button" id="trim-up">Fletner: burun +</button>
         <button type="button" id="m-assist">Uçuş yardımı: açık</button>
         <button type="button" id="m-mute">Ses: açık</button>
         <button type="button" id="m-full" hidden>Tam ekran</button>
@@ -66,7 +80,7 @@
 
     <section class="start" id="start">
       <h1>Flight Sim</h1>
-      <p id="info">Eğitim uçağıyla kalkış, uçuş ve iniş. Klavyeyle kumanda edilir; tuşlar ekranda yazar.</p>
+      <p id="info">Uçağını ve havalimanını seç, haritada rotanı çiz, kalk ve in. Klavyeyle kumanda edilir; uçarken H tuşu tuşları gösterir.</p>
       <button class="button" id="go" type="button">Başlat</button>
       <progress id="bar" max="1" value="0" aria-label="Yükleniyor" hidden></progress>
       <p class="tip" id="tip" hidden></p>

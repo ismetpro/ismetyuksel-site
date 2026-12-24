@@ -3,15 +3,17 @@
 (() => {
   if (!matchMedia('(pointer: coarse)').matches) return;
   const $ = id => document.getElementById(id);
-  const FLAPS_DOWN = 1, FLAPS_UP = 2, CAMERA = 4, RUNWAY = 8, APPROACH = 16, ASSIST = 32, MUTE = 64;
-  const TAKEOFF = 'Gazı sonuna kadar yukarı sür. 55 kt olunca sağdaki kolu hafifçe aşağı çek.';
-  const LANDING = '65 kt tut, flapı tam aç. Yere yaklaşınca gazı kes, kolu hafifçe aşağı çek.';
-  const now = { pitch: 0, roll: 0, throttle: -1, brake: 0, looking: 0, lookX: 0, lookY: 0, taps: 0 };
+  const FLAPS_DOWN = 1, FLAPS_UP = 2, CAMERA = 4, RUNWAY = 8, APPROACH = 16, ASSIST = 32, MUTE = 64, MAP = 128, GEAR = 256, PARKING = 512, AUTOPILOT = 1024, SPOILERS = 2048, PAUSE = 4096;
+  const takeoff = kt => `Gazı sonuna kadar yukarı sür. ${kt} kt olunca sağdaki kolu hafifçe aşağı çek.`;
+  const landing = kt => `${kt} kt tut, flapı ve takımı aç. Yere yaklaşınca gazı kes, kolu hafifçe aşağı çek.`;
+  const HOVER = 'Kolu yarının üstüne sür, helikopter yükselir. Yarıda irtifayı korur, altında iner.';
+  const now = { pitch: 0, roll: 0, throttle: -1, brake: 0, looking: 0, lookX: 0, lookY: 0, taps: 0, trim: 0 };
   let flying = false;
 
   const tap = bit => { now.taps |= bit; };
-  let shown = '', hintAt = 0;
-  const hint = text => { shown = $('hint').textContent = text; $('hint').hidden = !text; hintAt = performance.now(); };
+  let guide = '', said = '', hintAt = 0;                // guide: kalkış ya da iniş öğüdü, said: simülatörün kısa bilgisi
+  const showHint = () => { const text = said || guide; $('hint').textContent = text; $('hint').hidden = !text; };
+  const hint = text => { guide = text; hintAt = performance.now(); showHint(); };
 
   // Bir parmağı bırakılana kadar aynı kumandaya bağlar.
   function hold(el, { down, move, up }) {
@@ -91,14 +93,23 @@
   const toggleMenu = open => { menu.hidden = !open; more.setAttribute('aria-expanded', open); };
   const closeMenu = () => toggleMenu(false);
   const press = (id, act) => $(id).addEventListener('click', act);
-  const runway = () => { tap(RUNWAY); hint(TAKEOFF); closeMenu(); };
+  let speeds = [55, 65], rotor = false, kind = '';
+  const advise = what => { kind = what; hint(!what ? '' : rotor ? HOVER : what === 'takeoff' ? takeoff(speeds[0]) : landing(speeds[1])); };
+  const runway = () => { tap(RUNWAY); advise('takeoff'); closeMenu(); };
   press('flap-down', () => tap(FLAPS_DOWN));
   press('flap-up', () => tap(FLAPS_UP));
   press('camera', () => tap(CAMERA));
   press('more', () => toggleMenu(menu.hidden));
+  press('gear', () => tap(GEAR));
+  press('auto', () => tap(AUTOPILOT));
+  press('map', () => { closeMenu(); tap(MAP); });
+  press('m-plane', () => { closeMenu(); tap(PAUSE); });
+  press('m-parking', () => tap(PARKING));
+  press('m-spoiler', () => tap(SPOILERS));
+  for (const [id, way] of [['trim-down', -1], ['trim-up', 1]]) hold($(id), { down() { now.trim = way; }, up() { now.trim = 0; } });
   press('again', runway);
   press('m-runway', runway);
-  press('m-approach', () => { tap(APPROACH); hint(LANDING); closeMenu(); });
+  press('m-approach', () => { tap(APPROACH); advise('landing'); closeMenu(); });
   press('m-assist', () => tap(ASSIST));
   press('m-mute', () => tap(MUTE));
   press('m-close', closeMenu);
@@ -106,32 +117,64 @@
 
   // ---- simülatörle alışveriş
   const text = (id, value) => { const el = $(id); if (el.textContent !== value) el.textContent = value; };
-  let reason = '';
+  let reason = '', wasOn = false;
+  const dots = [...$('papi').children];
+  const show = (id, on) => { if ($(id).hidden === on) $(id).hidden = !on; };
+  const light = (id, on) => { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); };
   const flight = {
     read(a) {
       a[0] = 1;
       a[1] = now.pitch; a[2] = now.roll; a[3] = now.throttle; a[4] = now.brake;
       a[5] = now.looking; a[6] = now.lookX; a[7] = now.lookY; a[8] = now.taps;
+      a[9] = now.trim;
       now.lookX = now.lookY = now.taps = 0;
       if (letGo && --letGo === 0) now.throttle = -1;
     },
     write(a) {
-      const [speed, alt, vs, heading, thr, flap, ground, stall, crashed, assist, muted] = a;
+      const [speed, alt, vs, heading, thr, flap, ground, stall, crashed, assist, muted, , on, gear, auto, parking, spoiler, fuel, route, bearing, km, minutes, above, final, heli, rotate, approach, over] = a;
+      // menü, harita ve sonuç ekranında kumandalar gizlenir; dokunuşlar simülatörün kendi ekranına gider
+      if (!!on !== wasOn) {
+        wasOn = !!on;
+        $('touch').hidden = !on;
+        if (!on) { releaseAll(); closeMenu(); return; }
+        speeds = [Math.round(rotate), Math.round(approach)]; rotor = !!heli;
+        advise(ground ? 'takeoff' : alt < 1500 && final ? 'landing' : '');
+      }
+      if (!on) return;
       text('g-speed', String(Math.round(speed)));
       text('g-alt', String(Math.max(0, Math.round(alt))));
       text('g-vs', String(Math.round(vs / 10) * 10 || 0));
       text('g-hdg', String(Math.round(heading) % 360).padStart(3, '0'));
-      text('g-flap', '%' + Math.round(flap * 100));
+      text('g-flap', heli ? '–' : '%' + Math.round(flap * 100));
+      text('g-fuel', '%' + Math.ceil(fuel * 100));
+      show('gear', gear > 0);
+      text('gear', gear === 2 ? 'Takım …' : 'Takım'); light('gear', gear === 1);
+      light('auto', !!auto); light('m-parking', !!parking); light('m-spoiler', spoiler > .1);
+      show('next', !!route);
+      if (route) {
+        $('arrow').style.transform = `rotate(${bearing}deg)`;
+        text('n-far', `${km.toFixed(1).replace('.', ',')} km · ${minutes < 1 ? '1 dk altı' : Math.round(minutes) + ' dk'}`);
+        show('papi', !!final);
+        if (final) {
+          // dört ışık: çok beyaz yüksek, çok kırmızı alçak
+          const angle = 3 + Math.atan(above / Math.max(120, km * 1000)) * 180 / Math.PI;
+          dots.forEach((d, i) => d.classList.toggle('low', angle <= 3.5 - .33 * i));
+        }
+      }
       if (now.throttle < 0) showThrottle(thr);
-      const warn = crashed ? reason : stall ? 'STALL! Burnu indir, gaz ver' : '';
+      const warn = crashed ? reason : fuel <= 0 ? 'Yakıt bitti: düz bir yere süzül' : stall ? 'STALL! Burnu indir, gaz ver' : over ? 'Hız sınırı! Gazı kes' : '';
       text('warn', warn);
       $('warn').hidden = !warn;
       $('again').hidden = !crashed;
       text('m-assist', 'Uçuş yardımı: ' + (assist ? 'açık' : 'kapalı'));
       text('m-mute', 'Ses: ' + (muted ? 'kapalı' : 'açık'));
-      if (performance.now() - hintAt > 1500 && (crashed || (shown === TAKEOFF && !ground && alt > 150) || (shown === LANDING && ground && speed < 40))) hint('');
+      if (performance.now() - hintAt > 1500 && (crashed || (kind === 'takeoff' && !ground && performance.now() - hintAt > 9000) || (kind === 'landing' && ground && speed < 40))) advise('');
     },
-    alert(value) { reason = value; }
+    text(kind, value) {
+      if (kind === 0) reason = value;
+      else if (kind === 1) text('n-name', value);
+      else { said = value; showHint(); }
+    }
   };
 
   // ---- ses: iPhone'da ancak dokunuşla başlar, arka plana geçince susar
@@ -171,10 +214,8 @@
     pixelRatio() { return Math.max(1, Math.min(devicePixelRatio, 2, Math.sqrt(1.6e6 / (innerWidth * innerHeight)))); },
     begin() {
       flying = true;
-      $('touch').hidden = false;
-      hint(TAKEOFF);
       wake(); stayAwake(); fullscreen();
     },
-    stop() { flying = false; releaseAll(); $('touch').hidden = true; }
+    stop() { flying = wasOn = false; releaseAll(); $('touch').hidden = true; }
   };
 })();
