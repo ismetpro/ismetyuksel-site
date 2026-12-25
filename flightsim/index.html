@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#090b0f">
-  <meta name="description" content="Tarayıcıda çalışan uçuş simülatörü: sekiz uçak, beş havalimanı, kendi rotan.">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="description" content="Tarayıcıda çalışan uçuş simülatörü: on bir uçak, beş havalimanı, denizde bir platform, kendi rotan ve arkadaşlarınla ortak uçuş.">
   <meta name="copyright" content="© İsmet Yüksel. Tüm hakları saklıdır.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,10 +14,11 @@
   <link rel="icon" href="../icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="manifest" href="app.webmanifest">
-  <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="touch.css?v=3">
-  <script src="touch.js?v=3" defer></script>
-  <script src="start.js?v=3" defer></script>
+  <link rel="stylesheet" href="../style.css?v=5">
+  <link rel="stylesheet" href="touch.css?v=5">
+  <script src="touch.js?v=5" defer></script>
+  <script src="room.js?v=5" defer></script>
+  <script src="start.js?v=5" defer></script>
 </head>
 <body>
   <main class="sim">
@@ -40,6 +41,7 @@
       </div>
       <div class="corner">
         <button type="button" id="auto" aria-pressed="false">Otopilot</button>
+        <button type="button" id="f-gear" aria-pressed="false">Takım</button>
         <button type="button" id="map">Harita</button>
         <button type="button" id="camera">Kamera</button>
         <button type="button" id="more" aria-expanded="false" aria-controls="menu">Menü</button>
@@ -60,6 +62,11 @@
           <button type="button" id="gear" aria-pressed="false" hidden>Takım</button>
           <button type="button" id="brake" class="brake">Fren</button>
         </div>
+        <div class="arms" id="arms" hidden>
+          <button type="button" id="a-1" class="first"></button>
+          <button type="button" id="a-2"></button>
+          <button type="button" id="a-3"></button>
+        </div>
       </div>
       <div class="zone" id="zone"><div class="stick" id="stick"><i></i></div></div>
       <div class="menu" id="menu" hidden>
@@ -78,13 +85,53 @@
       </div>
     </div>
 
-    <section class="start" id="start">
-      <h1>Flight Sim</h1>
-      <p id="info">Uçağını ve havalimanını seç, haritada rotanı çiz, kalk ve in. Klavyeyle kumanda edilir; uçarken H tuşu tuşları gösterir.</p>
-      <button class="button" id="go" type="button">Başlat</button>
+    <section class="start split" id="start">
+      <div class="dark">
+        <h1>Flight Sim</h1>
+        <p id="info">Uçağını ve havalimanını seç, haritada rotanı çiz, kalk ve in. Uçak, fareyle gösterdiğin yöne döner; W A S D ile de yönetilir. Uçarken H tuşu tuşları gösterir.</p>
+        <p class="tip" id="tip" hidden></p>
+        <a class="back" href="../">Ana sayfa</a>
+      </div>
+      <div class="light"><img src="../jet.webp" width="1400" height="900" alt=""></div>
+      <button class="slab" id="go" type="button"><span>Tek oyunculu</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+      <button class="slab plain" id="many" type="button"><span>Çok oyunculu</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
       <progress id="bar" max="1" value="0" aria-label="Yükleniyor" hidden></progress>
-      <p class="tip" id="tip" hidden></p>
-      <a class="back" href="../">Ana sayfa</a>
+    </section>
+
+    <section class="room split" id="room" aria-labelledby="r-title" hidden>
+      <div class="dark">
+        <p class="kind" id="r-kind" hidden>Oda kodu</p>
+        <h2 id="r-title">Çok oyunculu</h2>
+        <p class="say" id="r-message" role="status" hidden></p>
+        <div class="who" id="r-who">
+          <label for="r-name">Pilot adın</label>
+          <input id="r-name" maxlength="14" autocomplete="off" spellcheck="false">
+        </div>
+        <ul id="r-list" hidden></ul>
+        <p class="fine">Gerçek adını yazma. Pilotlar birbirine doğrudan bağlanır; bu yüzden odadakiler internet (IP) adresini görebilir.</p>
+      </div>
+      <div class="light">
+        <div id="r-lobby">
+          <p>Açık odada kim varsa onunla uçarsın. Yalnız arkadaşlarınla uçmak için oda kur ve kodunu paylaş. Bir odaya 8 pilot sığar.</p>
+          <button class="solid full" id="r-new" type="button">Yeni oda kur</button>
+          <form class="join" id="r-join">
+            <label for="r-code">Oda kodu</label>
+            <input id="r-code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button class="solid line" type="submit">Katıl</button>
+          </form>
+        </div>
+        <p id="r-wait" hidden>Bağlantı kuruluyor. Çoğu zaman birkaç saniye sürer.</p>
+        <div id="r-in" hidden>
+          <h3>Uçağın</h3><div class="pick" id="r-plane"></div>
+          <div id="r-mine"><h3>Takımın</h3><div class="pick" id="r-team"></div></div>
+          <h3>Taraflar</h3><div class="pick" id="r-teams"></div>
+          <h3>Tur süresi</h3><div class="pick" id="r-minutes"></div>
+          <p id="r-note"></p>
+          <button class="solid full" id="r-share" type="button">Bağlantıyı paylaş</button>
+        </div>
+        <button class="solid line full" id="r-out" type="button">Kapat</button>
+      </div>
+      <button class="slab" id="r-main" type="button">Açık odaya katıl</button>
     </section>
   </main>
 </body>
