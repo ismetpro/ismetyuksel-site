@@ -1,13 +1,10 @@
 /**
- * Harcı tutan duvarlar. Durulmuş ve harçla yere bağlı malzemeler sabitlenir: yüzlerce
+ * Harcı tutan duvarlar. Duran ve harçla yere bağlı malzemeler sabitlenir: yüzlerce
  * tuğla titremez, fiziği yormaz. Bağı kopan ya da yerle ilişkisi kesilen parça yeniden
  * serbest kalır; altı oyulan duvar gerçekten çöker.
  */
 import * as THREE from 'three';
 import { PLAYER_BIT, without } from './groups.js';
-
-/** Harç bu kadar saniye sonra kendi yükünü taşır. Tam dayanım kuruyunca gelir. */
-const SET_SECONDS = 1.5;
 
 const DOWN = { x: 0, y: -1, z: 0 };
 /** Sınır kutusunun köşeleri ve yüz ortaları (yarı boy cinsinden). */
@@ -26,9 +23,10 @@ export class Structures {
     if (this.dirty) {
       this.dirty = false;
       this.releaseLoose();
+      this.link();
     }
     if (this.wait > 0) return;
-    this.wait = 0.5;
+    this.wait = 0.25;
     this.freezeSettled();
   }
 
@@ -40,27 +38,82 @@ export class Structures {
       if (!links.has(from)) links.set(from, []);
       if (to) links.get(from).push(to);
     };
-    for (const { a, b, patch } of this.game.bonds.values()) {
-      if (this.game.time - patch.born < SET_SECONDS || !accept(b) || (a && !accept(a))) continue;
-      link(b, a);
-      if (a) link(a, b);
-      else rooted.add(b); // harç doğrudan zemine sürülmüş
+    for (const { a, b } of this.game.bonds.values()) {
+      const [baseA, baseB] = [!a || this.anchored(a), this.anchored(b)];
+      if ((!baseA && !accept(a)) || (!baseB && !accept(b))) continue;
+      // Zemine ya da komşu evi gibi yerleşik cisme yapışan parça doğrudan taşınır.
+      if (baseA) {
+        link(b, null);
+        rooted.add(b);
+      } else if (baseB) {
+        link(a, null);
+        rooted.add(a);
+      } else {
+        link(b, a);
+        link(a, b);
+      }
     }
     return { links, rooted };
   }
 
+  /** Mahallenin yerinden oynamamış parçası mı? */
+  anchored(object) {
+    return Boolean(object.native && this.game.physics.get(object.asset)?.body.isFixed());
+  }
+
+  /**
+   * Serbest kalan parçaları eklemle bir arada tutar. Kapalı halka kuran fazladan eklem
+   * çözücüyü titretip levhayı savurur; bu yüzden parça grubunda ağaç kadar eklem bulunur.
+   * Sabit gövdelerin hepsi tek kök sayılır.
+   */
+  link() {
+    const { game } = this;
+    const parent = new Map();
+    const find = (key) => {
+      let top = key;
+      while (parent.has(top)) top = parent.get(top);
+      if (top !== key) parent.set(key, top);
+      return top;
+    };
+    const root = (object) => {
+      const body = object && game.physics.get(object.asset)?.body;
+      return !body || !body.isDynamic() ? 'sabit' : object;
+    };
+    const bonds = [...game.bonds.values()].sort((p, q) => Number(Boolean(q.joint)) - Number(Boolean(p.joint)));
+    for (const bond of bonds) {
+      const [a, b] = [find(root(bond.a)), find(root(bond.b))];
+      if (a !== b) {
+        parent.set(a === 'sabit' ? b : a, a === 'sabit' ? a : b);
+        if (!bond.joint) game.weld(bond);
+      } else if (bond.joint) {
+        game.world.removeImpulseJoint(bond.joint, true);
+        bond.joint = null;
+      }
+    }
+  }
+
   /** Yere değen parçalardan başlayıp bağlar boyunca ulaşılanlar. */
   supported({ links, rooted }) {
-    const reached = new Set([...links.keys()].filter((object) => rooted.has(object) || this.touchesGround(object)));
+    const reached = new Set([...links.keys()].filter((object) => rooted.has(object) || object.embedded || this.standsAlone(object)));
     const queue = [...reached];
     while (queue.length) {
-      for (const next of links.get(queue.pop()) ?? []) {
-        if (reached.has(next)) continue;
+      const from = queue.pop();
+      for (const next of links.get(from) ?? []) {
+        // Bordex kendi komşu levhasını tutar ama duvar taşımaz.
+        if (reached.has(next) || (Structures.isPanel(from) && !Structures.isPanel(next))) continue;
         reached.add(next);
         queue.push(next);
       }
     }
     return reached;
+  }
+
+  static isPanel = (object) => object.type === 'bordex_panel' || object.asset.userData.source === 'bordex_panel';
+
+  /** Yere basması yeter mi? İnce levha dikken yetmez; onu harç tutar. */
+  standsAlone(object) {
+    if (!this.touchesGround(object)) return false;
+    return !Structures.isPanel(object) || Math.abs(new THREE.Vector3(0, 0, 1).applyQuaternion(object.asset.quaternion).y) > 0.85;
   }
 
   /** Zemin, kuru beton ya da betona gömülü parça. Sonuç recheck çağrılana dek saklanır. */
@@ -108,6 +161,7 @@ export class Structures {
     for (const object of candidates) {
       if (!reached.has(object)) continue;
       object.frozen = true;
+      this.dirty = true;
       this.game.physics.get(object.asset).body.setBodyType(this.game.RAPIER.RigidBodyType.Fixed, false);
     }
   }

@@ -60,7 +60,7 @@ export const MATERIAL_SPECS = Object.freeze({
   steel: Object.freeze({ density: 7850, hardness: 9.8, breakThreshold: Infinity, friction: 0.5, restitution: 0.18 }),
   rebar: Object.freeze({ density: 7850, hardness: 9.4, breakThreshold: Infinity, friction: 0.6, restitution: 0.22 }),
   aac: Object.freeze({ density: 350, hardness: 2.0, breakThreshold: 65, friction: 0.82, restitution: 0.04 }),
-  bordex: Object.freeze({ density: 864, hardness: 1.8, breakThreshold: 55, friction: 0.65, restitution: 0.06 }),
+  bordex: Object.freeze({ density: 864, hardness: 1.8, breakThreshold: 620, friction: 0.65, restitution: 0.06 }),
   wood: Object.freeze({ density: 480, hardness: 3.6, breakThreshold: 650, friction: 0.62, restitution: 0.16 }),
   concreteWet: Object.freeze({ density: 2350, hardness: 0.2, breakThreshold: 5, friction: 1.0, restitution: 0.0 }),
   concreteCured: Object.freeze({ density: 2350, hardness: 7.2, breakThreshold: 2600, friction: 0.85, restitution: 0.05 }),

@@ -15,6 +15,13 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 const BODY = Object.freeze({ radius: 0.26, halfHeight: 0.62, height: 1.82, eye: 1.62, seatedEye: 0.8 });
 const WALK = 3.3;
 const RUN = 5.6;
+/** Hızlanma (1/s): yerde çevik, havada sınırlı. */
+const GRIP = 14;
+const AIR = 3;
+/** Kenardan düştükten ya da erken bastıktan sonra zıplama hakkı, saniye. */
+const JUMP_GRACE = 0.12;
+/** Levha duvara bu kadar yakın açıdaysa tam yapışacak biçimde hizalanır. */
+const FLUSH = Math.PI / 6;
 const JUMP = 4.4;
 const REACH = 4.2;
 const TOOL_REACH = 2.7;
@@ -27,7 +34,7 @@ const TILTS = [
   Q().setFromAxisAngle(V(0, 0, 1), HALF_TURN),
 ];
 const TOOL_HINTS = {
-  trowel: 'Sol tık: yüzeye harç sür · üstüne konan malzeme yapışır',
+  trowel: 'Sol tık: yüzeye harç sür, basılı tut: boydan boya sür · üstüne konan malzeme yapışır',
   sledgehammer: 'Sol tık: vur',
   shovel: 'Sol tık: toprak al / boşalt',
   cutting_saw: 'Gaz beton ya da bordex üzerinde iki noktaya sol tıkla: aralarından keser',
@@ -57,6 +64,9 @@ export class Player {
     this.position = V(((id - 1) % 4) * 0.9 - 1.3, 0.1, -8 - Math.floor((id - 1) / 4) * 0.9);
     this.previous = this.position.clone();
     this.fall = 0;
+    this.drift = V();
+    this.airTime = 0;
+    this.jumpWait = 0;
     this.grounded = false;
     this.yaw = Math.PI;
     this.pitch = -0.1;
@@ -263,7 +273,7 @@ export class Player {
   /** Eldekinin duracağı yer; ızgaraya ya da komşuya oturtma yoktur. */
   placement(asset) {
     const hit = this.aim(REACH);
-    const quaternion = this.heldQuaternion();
+    const quaternion = this.flush(asset, hit, this.heldQuaternion());
     const { half, centre } = localBounds(asset);
     const { RAPIER, world, terrain, mortarHandles } = this.game;
     const points = asset.userData.hullPoints ? Array.from({ length: asset.userData.hullPoints.length / 3 }, (_, i) => V().fromArray(asset.userData.hullPoints, i * 3)) : [];
@@ -291,7 +301,33 @@ export class Player {
       return world.intersectionWithShape(middle, quaternion, shape, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined, (collider) => collider.handle !== terrain.collider.handle && mortarHandles.has(collider.handle) === wanted) !== null;
     };
     if (hit.point && overlaps(true)) position.addScaledVector(hit.normal, 0.0105);
-    return { hit, position, quaternion, free: !overlaps(false) };
+    let free = !overlaps(false);
+    // Duvara nişan alınan uzun levhanın altı yere girmesin: oturduğu yüksekliğe kaldır.
+    if (!free && hit.point && Math.abs(hit.normal.y) < 0.3 && half.length() > 0.5) {
+      const start = position.y;
+      for (let up = 0.04; up <= 1.32 && !free; up += 0.04) {
+        position.y = start + up;
+        free = !overlaps(false);
+      }
+      if (!free) position.y = start;
+      else for (let k = 0, low = position.y - 0.04, high = position.y; k < 4; k++) {
+        position.y = (low + high) / 2;
+        if (overlaps(false)) low = position.y;
+        else high = position.y;
+        if (k === 3) position.y = high;
+      }
+    }
+    return { hit, position, quaternion, free };
+  }
+
+  /** İnce levhanın geniş yüzünü, açısı yakınsa bakılan dik yüzeye tam oturtur. */
+  flush(asset, { point, normal }, quaternion) {
+    const { half } = localBounds(asset);
+    if (!point || Math.abs(normal.y) > 0.3 || half.z > 0.03 || Math.min(half.x, half.y) < half.z * 3) return quaternion;
+    const face = V(0, 0, 1).applyQuaternion(quaternion);
+    if (face.dot(normal) < 0) face.negate();
+    if (face.angleTo(normal) > FLUSH) return quaternion;
+    return Q().setFromUnitVectors(face, normal).multiply(quaternion);
   }
 
   updateGhost() {
@@ -374,14 +410,15 @@ export class Player {
     this.mouseDown = true;
     if (this.place || this.swing || this.cutting) return;
     if (this.placing) return void this.putDown();
-    ({ trowel: this.spreadMortar, sledgehammer: this.startSwing, shovel: this.useShovel, cutting_saw: this.markCut })[this.held].call(this);
+    ({ trowel: this.spreadMortar, sledgehammer: this.startSwing, shovel: this.useShovel, cutting_saw: this.markCut })[this.held].call(this, false);
   }
 
   release() {
     this.mouseDown = false;
   }
 
-  spreadMortar() {
+  /** @param {boolean} [dragging] basılı tutarken: yer doluysa sessizce geç */
+  spreadMortar(dragging = false) {
     const { point, normal, object } = this.aim(TOOL_REACH, { mortar: false });
     if (!point) return;
     if (object && this.game.machines.machineOf(object)) return;
@@ -423,13 +460,16 @@ export class Player {
         request.rotation = object.asset.getWorldQuaternion(Q()).invert().multiply(rotation);
       }
     }
+    // Bloğun üstündeki harç yan yüzüne sürmeyi engellemesin: yalnızca aynı yüzdekiler sayılır.
+    const facing = V(0, 1, 0).applyQuaternion(request.rotation);
     for (const patch of this.game.patches.values()) {
-      if ((patch.object?.id ?? null) === request.obj && patch.mesh.position.distanceTo(request.position) < 0.09) return void this.toast('Burada zaten harç var.');
+      if (V(0, 1, 0).applyQuaternion(patch.mesh.quaternion).dot(facing) < 0.7) continue;
+      if ((patch.object?.id ?? null) === request.obj && patch.mesh.position.distanceTo(request.position) < (dragging ? 0.075 + width * 0.35 : 0.09)) return void (dragging || this.toast('Burada zaten harç var.'));
     }
     this.request({ a: 'mortar', obj: request.obj, pose: poseArray(request.position, request.rotation), size: [r3(width), r3(depth), seed] });
     this.kick = 1;
     setTrowelLoad(this.shown.userData.asset, 0);
-    this.refill = 0.4;
+    this.refill = 0.22;
   }
 
   startSwing() {
@@ -478,7 +518,7 @@ export class Player {
     if (this.refill > 0) {
       this.refill -= dt;
       if (this.refill <= 0 && this.held === 'trowel' && !this.place) setTrowelLoad(this.shown.userData.asset, 1);
-    }
+    } else if (this.mouseDown && this.held === 'trowel' && !this.place) this.spreadMortar(true);
     if (this.swing) {
       this.swing.time += dt / SWING_SECONDS;
       if (!this.swing.hit && this.swing.time >= SLEDGE_HIT_PHASE) {
@@ -583,6 +623,7 @@ export class Player {
   teleport(point) {
     this.position.copy(point);
     this.previous.copy(point);
+    this.drift.set(0, 0, 0);
     this.fall = 0;
     this.body.setTranslation({ x: point.x, y: point.y + BODY.height / 2, z: point.z }, true);
   }
@@ -617,12 +658,19 @@ export class Player {
     const wish = V(this.pair('KeyD', 'KeyA'), 0, this.pair('KeyS', 'KeyW'));
     if (wish.lengthSq() > 0) wish.normalize().applyAxisAngle(UP, this.yaw);
     const pace = this.down('ShiftLeft', 'ShiftRight') && this.place === null ? RUN : WALK;
-    if (this.grounded && this.down('Space')) {
+    this.airTime = this.grounded ? 0 : this.airTime + dt;
+    this.jumpWait = this.down('Space') && !this.jumpHeld ? JUMP_GRACE : this.jumpWait - dt;
+    this.jumpHeld = Boolean(this.down('Space'));
+    if (this.jumpWait > 0 && this.airTime < JUMP_GRACE && this.fall <= 0) {
       this.fall = JUMP;
       this.grounded = false;
+      this.airTime = JUMP_GRACE;
+      this.jumpWait = 0;
     }
     this.fall = Math.max(-25, this.fall - 9.81 * dt);
-    const move = wish.multiplyScalar(pace * dt).setY(this.fall * dt);
+    this.drift.lerp(wish.multiplyScalar(pace), 1 - Math.exp(-dt * (this.grounded ? GRIP : AIR)));
+    if (this.drift.lengthSq() < 1e-4) this.drift.set(0, 0, 0);
+    const move = this.drift.clone().multiplyScalar(dt).setY(this.fall * dt);
     this.controller.computeColliderMovement(this.collider, move, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, without(CONCRETE_BIT));
     const done = this.controller.computedMovement();
     const next = V(this.position.x + done.x, this.position.y + done.y, this.position.z + done.z);
@@ -641,7 +689,10 @@ export class Player {
     if (this.grounded) this.fall = Math.max(this.fall, -1);
     else if (this.fall > 0 && done.y < move.y * 0.2) this.fall = 0;
     if (next.y < -12) return void this.teleport(V(0, 0.5, -8));
-    this.speed = Math.hypot(next.x - this.position.x, next.z - this.position.z) / dt;
+    const [dx, dz] = [(next.x - this.position.x) / dt, (next.z - this.position.z) / dt];
+    this.speed = Math.hypot(dx, dz);
+    // Duvara dayanınca birikmiş hız kalmasın.
+    if (this.speed < this.drift.length() * 0.9) this.drift.set(dx, 0, dz);
     this.position.copy(next);
     this.body.setNextKinematicTranslation({ x: next.x, y: next.y + BODY.height / 2, z: next.z });
     if (this.grounded && this.speed > 0.6) {
@@ -675,6 +726,12 @@ export class Player {
 
   moveCamera(alpha) {
     const { camera, place } = this;
+    // Koşarken görüş açısı hafifçe açılır.
+    const wide = 72 + (place ? 0 : clamp((this.speed - WALK) / (RUN - WALK), 0, 1) * 6);
+    if (Math.abs(camera.fov - wide) > 0.05) {
+      camera.fov += (wide - camera.fov) * 0.12;
+      camera.updateProjectionMatrix();
+    }
     const rotation = new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ');
     camera.quaternion.setFromEuler(rotation);
     if (!place || place.seat === 'nozzle') {

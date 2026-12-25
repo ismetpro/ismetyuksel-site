@@ -27,7 +27,7 @@ export const PLACEABLE = Object.freeze(['brick', 'steel_ibeam', 'rebar', 'aac_bl
 const MAX_PLACED = 2500;
 /** Mahallede çok sayıda bulunan, tek çizimde toplanan modeller. */
 const BATCHED = Object.freeze(['site_fence', 'sidewalk_straight', 'wooden_pallet', 'traffic_cone', 'road_straight']);
-const MORTAR = Object.freeze({ gap: 0.01, cureSeconds: 45, wet: 12, cured: 140 });
+const MORTAR = Object.freeze({ gap: 0.01, cureSeconds: 45, wet: 20, cured: 160 });
 const SLEDGE = Object.freeze({ mass: 4.2, speed: 10 });
 const CUT_CORES = Object.freeze({ aac_block: ['aac_pores', 'aac_cut'], bordex_panel: ['bordex_fiberglass', 'bordex_cut'] });
 
@@ -196,14 +196,7 @@ export class GameWorld {
   on_despawn({ id }) {
     const object = this.objects.get(id);
     if (!object) return;
-    for (const [key, patch] of this.patches) {
-      if (patch.object !== object) continue;
-      this.batches.remove(patch.mesh);
-      patch.mesh.removeFromParent();
-      this.mortarHandles.delete(patch.collider.handle);
-      this.patches.delete(key);
-    }
-    for (const [key, bond] of this.bonds) if (bond.a === object || bond.b === object) this.bonds.delete(key);
+    this.dropMortar(object);
     this.batches.remove(object.asset);
     this.physics.remove(object.asset);
     AssetRegistry.dispose(object.asset);
@@ -211,6 +204,38 @@ export class GameWorld {
     this.objects.delete(id);
     this.byAsset.delete(object.asset);
     if (!object.native) this.placed--;
+  }
+
+  /** Nesnenin üstündeki yamaları ve bütün bağlarını siler. */
+  dropMortar(object) {
+    for (const [key, patch] of this.patches) {
+      if (patch.object !== object) continue;
+      this.batches.remove(patch.mesh);
+      patch.mesh.removeFromParent();
+      this.mortarHandles.delete(patch.collider.handle);
+      this.patches.delete(key);
+    }
+    for (const [key, bond] of this.bonds) {
+      if (bond.a !== object && bond.b !== object) continue;
+      if (bond.joint) this.world.removeImpulseJoint(bond.joint, true);
+      this.bonds.delete(key);
+    }
+    this.structures.dirty = true;
+  }
+
+  /** Levhadaki çatlak: kırılmadan önce görünür, her darbede büyür. */
+  on_crack({ id, at, side, level }) {
+    const object = this.objects.get(id);
+    if (!object) return;
+    const { half, centre } = localBounds(object.asset);
+    const size = Math.min(0.42 + level * 0.5, half.x * 1.9, half.y * 1.9);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), crackMaterial());
+    const keep = (v, c, h) => THREE.MathUtils.clamp(v, c - h + size / 2, c + h - size / 2);
+    mesh.position.set(keep(at[0], centre.x, half.x), keep(at[1], centre.y, half.y), centre.z + side * (half.z + 0.0012));
+    if (side < 0) mesh.rotation.y = Math.PI;
+    mesh.renderOrder = 1;
+    object.asset.add(mesh);
+    (object.cracks ??= []).push([at, side, level]);
   }
 
   /** Harç yaması; obj yoksa zemine ya da betona sürülmüştür. */
@@ -262,6 +287,7 @@ export class GameWorld {
     const object = this.objects.get(id);
     if (!object) return;
     object.toppled = true;
+    this.structures.dirty = true;
     object.asset.userData.parts.sway_pivot?.rotation.set(0, 0, 0);
     object.asset.userData.parts.crown_pivot?.rotation.set(0, 0, 0);
     this.sound?.play('crack', object.asset.position);
@@ -272,6 +298,7 @@ export class GameWorld {
     const object = this.objects.get(id);
     if (!object || object.collapsed) return;
     object.collapsed = true;
+    this.dropMortar(object);
     this.physics.remove(object.asset);
     this.collapsing.push({ object, age: 0 });
     for (let k = 0; k < 7; k++) {
@@ -473,6 +500,7 @@ export class GameWorld {
 
   /** Islak harca değen cisimleri sabit eklemle birbirine bağlar. */
   scanBonds(dt) {
+    let added = false;
     for (const patch of this.patches.values()) {
       const age = this.time - patch.born;
       if (age > MORTAR.cureSeconds) continue;
@@ -484,7 +512,7 @@ export class GameWorld {
       patch.mesh.matrixWorld.decompose(p, q, V());
       p.add(V(0, MORTAR.gap / 2, 0).applyQuaternion(q));
       const own = patch.object ? this.physics.get(patch.object.asset).body : this.anchorBody;
-      const shape = new this.RAPIER.Cuboid(patch.size[0] * 0.42, MORTAR.gap * 0.9, patch.size[1] * 0.42);
+      const shape = new this.RAPIER.Cuboid(patch.size[0] * 0.42, MORTAR.gap * 1.3, patch.size[1] * 0.42);
       const found = new Set();
       this.world.intersectionsWithShape(p, q, shape, (collider) => {
         const body = collider.parent();
@@ -492,39 +520,67 @@ export class GameWorld {
         if (body && object && body.handle !== own.handle && !object.asset.userData.partBodies) found.add(object);
         return true;
       });
-      for (const object of found) this.bond(patch, own, object, p);
+      for (const object of found) added = this.bond(patch, own, object) || added;
     }
+    // Duran malzeme harca değer değmez tutunur; eklemlerin titremesine fırsat kalmaz.
+    if (added) this.structures.freezeSettled();
   }
 
-  bond(patch, own, object, point) {
+  /** @returns {boolean} yeni bağ kurulduysa ya da var olan güçlendiyse true */
+  bond(patch, own, object) {
     const other = this.physics.get(object.asset)?.body;
     // Evle ağaç gibi iki yerleşik cismi bağlamanın anlamı yok.
-    if (!other || ((!patch.object || patch.object.native) && object.native)) return;
+    if (!own || !other || ((!patch.object || patch.object.native) && object.native)) return false;
     const key = [patch.object?.id ?? 'zemin', object.id].sort().join('|');
-    if (this.bonds.has(key)) return;
+    const known = this.bonds.get(key);
+    if (known) {
+      if (known.patches.has(patch)) return false;
+      known.patches.set(patch, object);
+      return true;
+    }
+    this.bonds.set(key, { a: patch.object, b: object, joint: null, patches: new Map([[patch, object]]) });
+    this.structures.dirty = true;
+    return true;
+  }
+
+  /** İki gövdeyi şimdiki duruşlarında birbirine kilitler. Yalnızca düşen parçalar için (Structures.link). */
+  weld(bond) {
+    const bodyOf = (object) => (object ? this.physics.get(object.asset)?.body : this.anchorBody);
+    const [own, other] = [bodyOf(bond.a), bodyOf(bond.b)];
+    if (!own || !other) return;
+    const [patch] = bond.patches.keys();
+    patch.mesh.updateWorldMatrix(true, false);
+    const point = V().setFromMatrixPosition(patch.mesh.matrixWorld);
     const frame = (body) => {
       const inverse = Q().copy(body.rotation()).invert();
       return [point.clone().sub(body.translation()).applyQuaternion(inverse), inverse];
     };
     const [a, qa] = frame(own);
     const [b, qb] = frame(other);
-    const joint = this.world.createImpulseJoint(this.RAPIER.JointData.fixed(a, qa, b, qb), own, other, true);
+    bond.joint = this.world.createImpulseJoint(this.RAPIER.JointData.fixed(a, qa, b, qb), own, other, true);
     // Temas iterken eklem çekerse duvar burkulur; bağlı çift birbirine çarpmaz.
-    joint.setContactsEnabled(false);
-    this.bonds.set(key, { a: patch.object, b: object, joint, patch });
+    bond.joint.setContactsEnabled(false);
   }
 
-  /** Bağın dayandığı itme (N·s); harç kurudukça artar. */
-  bondStrength = ({ patch }) => THREE.MathUtils.lerp(MORTAR.wet, MORTAR.cured, Math.min(1, (this.time - patch.born) / MORTAR.cureSeconds));
+  /**
+   * Bağın dayandığı itme (N·s): harç kurudukça ve yama sayısı arttıkça büyür. Ağır levha
+   * kendi oturuşuyla bağını koparmasın diye bağlanan parçanın kütlesi de hesaba girer.
+   */
+  bondStrength = ({ patches, a, b }) => {
+    let strength = 0;
+    for (const patch of patches.keys()) strength += THREE.MathUtils.lerp(MORTAR.wet, MORTAR.cured, Math.min(1, (this.time - patch.born) / MORTAR.cureSeconds));
+    const mass = (object) => (object && !object.native ? object.asset.userData.physics.mass : 0);
+    return strength * THREE.MathUtils.clamp(Math.max(mass(a), mass(b)) / 4, 1, 8);
+  };
 
   breakBonds(object, impulse) {
     for (const [key, bond] of this.bonds) {
       if ((bond.a !== object && bond.b !== object) || impulse < this.bondStrength(bond)) continue;
-      this.world.removeImpulseJoint(bond.joint, true);
+      if (bond.joint) this.world.removeImpulseJoint(bond.joint, true);
       this.bonds.delete(key);
       this.structures.dirty = true;
       // Kopan harç yeniden yapışmasın.
-      bond.patch.born = Math.min(bond.patch.born, this.time - MORTAR.cureSeconds - 1);
+      for (const patch of bond.patches.keys()) patch.born = Math.min(patch.born, this.time - MORTAR.cureSeconds - 1);
     }
   }
 
@@ -561,7 +617,14 @@ export class GameWorld {
       this.broadcast({ e: 'sway', id: object.id, dir: impact.normal.toArray().map(r3), amount: Math.min(1, (impact.damage / userData.physics.breakThreshold) * 1.5) });
     }
     if (impact.energy > 900) this.emit({ e: 'impact', pos: impact.point.toArray().map(r3), power: Math.min(1, impact.energy / 60000) });
-    if (!impact.broken) return;
+    if (!impact.broken) {
+      const panel = object.type === 'bordex_panel' || (object.type === 'cut_piece' && userData.source === 'bordex_panel');
+      if (panel && impact.damage > userData.physics.breakThreshold * 0.12 && (object.cracks?.length ?? 0) < 5) {
+        const at = object.asset.worldToLocal(impact.point.clone());
+        this.emit({ e: 'crack', id: object.id, at: [r3(at.x), r3(at.y)], side: at.z < 0 ? -1 : 1, level: r3(Math.min(1, impact.ratio)) });
+      }
+      return;
+    }
     if (userData.toppleable) return this.emit({ e: 'topple', id: object.id });
     if (object.type.startsWith('neighbor_house')) return this.emit({ e: 'collapse', id: object.id });
     this.shatter(object, impact);
@@ -751,7 +814,9 @@ export class GameWorld {
       else if (object.toppled || object.collapsed || this.physics.get(object.asset)?.body.isDynamic()) native.push([object.id, object.toppled ? 1 : object.collapsed ? 2 : 0, ...pose]);
     }
     const patches = [...this.patches.values()].map((patch) => ({ e: 'patch', id: patch.id, obj: patch.object?.id ?? null, pose: poseArray(patch.mesh.position, patch.mesh.quaternion), size: patch.size, age: Math.round(Math.min(999, this.time - patch.born)) }));
-    const bonds = [...this.bonds.values()].map((bond) => [bond.patch.id, bond.b.id]);
+    const bonds = [...this.bonds.values()].flatMap((bond) => [...bond.patches].map(([patch, object]) => [patch.id, object.id]));
+    const cracks = [];
+    for (const object of this.objects.values()) for (const [at, side, level] of object.cracks ?? []) cracks.push({ e: 'crack', id: object.id, at, side, level });
     return {
       version: 1,
       blobMode: this.blobMode,
@@ -759,6 +824,7 @@ export class GameWorld {
       spawns,
       patches,
       bonds,
+      cracks,
       native,
       terrain: this.terrain.allChanges(),
       cells: this.concrete.takeCells(true),
@@ -778,6 +844,11 @@ export class GameWorld {
     this.concrete.setBlobs(state.blobs);
     state.spawns.forEach((event) => this.on_spawn(event));
     state.patches.forEach((event) => this.on_patch(event));
+    for (const event of state.cracks ?? []) {
+      this.on_crack(event);
+      const entry = this.physics.get(this.objects.get(event.id)?.asset);
+      if (entry) entry.damage = Math.max(entry.damage, event.level * entry.asset.userData.physics.breakThreshold);
+    }
     for (const [id, fate, ...pose] of state.native) {
       const object = this.objects.get(id);
       if (!object) continue;
@@ -810,12 +881,60 @@ export class GameWorld {
         const object = this.objects.get(objectId);
         if (!patch || !object) continue;
         const own = patch.object ? this.physics.get(patch.object.asset).body : this.anchorBody;
-        this.bond(patch, own, object, patch.mesh.getWorldPosition(V()));
+        this.bond(patch, own, object);
       }
       for (const object of this.objects.values()) if (object.frozen) this.structures.recheck(object);
     } else state.seats.forEach((event) => this.on_seat(event));
     this.sound = sound;
   }
+}
+
+/* ========================================================================== */
+/* Çatlak                                                                      */
+/* ========================================================================== */
+
+let crackShared = null;
+
+/** Darbe noktasından dağılan ince çatlaklar; bütün levhalar aynı dokuyu paylaşır. */
+function crackMaterial() {
+  if (crackShared) return crackShared;
+  const size = 512;
+  const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
+  const ctx = canvas.getContext('2d');
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const branch = (x, y, angle, length, width) => {
+    const path = new Path2D();
+    path.moveTo(x, y);
+    for (let left = length; left > 0; ) {
+      const step = 8 + random() * 14;
+      angle += (random() - 0.5) * 0.8;
+      x += Math.cos(angle) * step;
+      y += Math.sin(angle) * step;
+      path.lineTo(x, y);
+      left -= step;
+      if (width > 1.4 && random() < 0.22) branch(x, y, angle + (random() < 0.5 ? -1 : 1) * (0.5 + random() * 0.6), left * 0.6, width * 0.55);
+    }
+    ctx.strokeStyle = 'rgba(246,240,222,.75)';
+    ctx.lineWidth = width + 2.2;
+    ctx.stroke(path);
+    ctx.strokeStyle = 'rgba(38,29,14,.95)';
+    ctx.lineWidth = width;
+    ctx.stroke(path);
+  };
+  for (let k = 0; k < 8; k++) branch(size / 2, size / 2, (k / 8) * Math.PI * 2 + random() * 0.5, 120 + random() * 100, 3);
+  const dent = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, 26);
+  dent.addColorStop(0, 'rgba(236,230,214,1)');
+  dent.addColorStop(0.7, 'rgba(206,196,170,.9)');
+  dent.addColorStop(1, 'rgba(120,96,40,0)');
+  ctx.fillStyle = dent;
+  ctx.fillRect(0, 0, size, size);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  crackShared = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 });
+  return crackShared;
 }
 
 /* ========================================================================== */
