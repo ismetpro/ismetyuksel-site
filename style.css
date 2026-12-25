@@ -30,6 +30,8 @@ h1{margin:0;font-weight:600;line-height:.95;letter-spacing:-.05em}
 .start h1{font-size:clamp(52px,8.4vw,140px)}
 .start p{max-width:44ch;margin:0;color:var(--muted);font-size:17px;line-height:1.5}
 .start .tip{color:var(--paper);font-size:15px}
+.start .made{font-size:15px}
+.start .made span{color:var(--paper)}
 .start progress,.start.one #go{grid-row:2/4;grid-column:2}
 .start progress{width:100%;height:100%;border:0;appearance:none;background:#e4e4e4}
 .start progress::-webkit-progress-bar{background:#e4e4e4}
