@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Tarayıcıda çalışan inşaat oyunu: tek başına ya da arkadaşlarınla ev yap.">
+<meta name="copyright" content="© İsmet Yüksel. Tüm hakları saklıdır.">
+<title>Şantiye</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23f4b41a'/><path d='M6 21h20v3H6zM8 20a8 8 0 0 1 16 0z' fill='%23222'/></svg>">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","rapier":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"}}
+</script>
+<style>
+:root{--ink:#1c1d1f;--paper:#f3efe6;--line:#d5cebf;--mute:#6a665c;--safety:#f4b41a;--panel:rgba(24,25,27,.78)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#9fb9cc;color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+canvas{position:fixed;inset:0;display:block;outline:none}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:6px;padding:10px 16px;background:var(--ink);color:#fff;font-weight:600}
+button.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+button.main{background:var(--safety);color:var(--ink)}
+button:hover{filter:brightness(1.08)}
+:focus-visible{outline:3px solid #2f6fd0;outline-offset:2px}
+input[type=text],select{width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:6px;background:#fff}
+.sheet{position:fixed;inset:0;display:grid;place-items:center;padding:20px;overflow:auto;background:rgba(30,38,46,.35)}
+.card{width:min(520px,100%);background:var(--paper);border-radius:10px;padding:26px 28px;box-shadow:0 18px 60px rgba(0,0,0,.35)}
+.card h1{margin:0;font-size:34px;letter-spacing:-.02em;line-height:1.1}
+.card h2{margin:0 0 14px;font-size:22px}
+.card p{margin:6px 0 18px;color:var(--mute)}
+label{display:block;margin:0 0 14px;font-weight:600;font-size:14px}
+label>input,label>select{margin-top:5px;font-weight:400}
+input[type=range]{display:block;width:100%;accent-color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.row{display:flex;gap:10px;margin-top:10px}
+.row>*{flex:1}
+.check{display:flex;gap:9px;align-items:center;font-weight:400}
+.check input{margin:0;width:17px;height:17px}
+#code{text-transform:uppercase;letter-spacing:.22em;font-weight:700;text-align:center}
+.error{color:#a62318;font-weight:600;min-height:1.4em;margin:10px 0 0}
+progress{width:100%;height:8px;accent-color:var(--safety)}
+#roles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:5px 0 16px;padding:0;border:0}
+#roles label{margin:0;font-weight:500;font-size:13px;padding:8px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--line);display:flex;gap:7px;align-items:center;cursor:pointer;background:#fff}
+#roles input{position:absolute;opacity:0}
+#roles label:has(:checked){box-shadow:inset 0 0 0 2.5px var(--ink)}
+#roles label:has(:focus-visible){outline:3px solid #2f6fd0}
+#roles i{width:14px;height:22px;border-radius:7px 7px 3px 3px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
+#hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#cross{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55)}
+#prompt{position:absolute;left:0;right:0;top:56%;text-align:center;font-weight:600;font-size:17px}
+#bottom{position:absolute;left:0;right:0;bottom:14px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 10px}
+#hint{font-size:13.5px;text-align:center;max-width:900px;background:var(--panel);padding:4px 12px;border-radius:5px}
+#hotbar{display:flex;gap:5px}
+.slot{position:relative;width:66px;height:66px;border-radius:7px;background:var(--panel);overflow:hidden}
+.slot img{width:100%;height:100%;object-fit:contain;padding:3px}
+.slot b{position:absolute;left:5px;top:1px;font-size:12px}
+.slot.on{box-shadow:0 0 0 3px var(--safety)}
+#label{font-weight:700;font-size:16px}
+#room{position:absolute;left:14px;top:12px;font-size:14px;background:var(--panel);padding:8px 13px;border-radius:7px}
+#room strong{font-size:20px;letter-spacing:.14em;color:var(--safety)}
+#room ul{list-style:none;margin:3px 0 0;padding:0}
+#keys{position:absolute;right:14px;top:12px;font-size:13px;background:var(--panel);padding:6px 12px;border-radius:7px}
+#toasts{position:absolute;left:0;right:0;top:15%;display:flex;flex-direction:column;align-items:center;gap:6px}
+#toasts div{background:var(--panel);padding:6px 15px;border-radius:6px;font-weight:600}
+#gauge{position:absolute;right:14px;bottom:18px;background:var(--panel);padding:7px 13px;border-radius:7px;font-size:14px;font-variant-numeric:tabular-nums}
+.help{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 16px;font-size:14px}
+.help dt{font-weight:700}.help dd{margin:0}
+.home{display:inline-block;color:var(--mute);font-size:14px;text-underline-offset:4px}
+#touch-note{display:none;color:#a62318;font-weight:600}
+@media(hover:none) and (pointer:coarse){#touch-note{display:block}}
+@media(max-width:760px){.slot{width:8.6vw;height:8.6vw;min-width:30px;min-height:30px}.two{grid-template-columns:1fr}#roles{grid-template-columns:1fr 1fr}#keys{display:none}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="-1"></canvas>
+
+<div id="hud" hidden>
+  <div id="cross"></div>
+  <div id="prompt" aria-live="polite"></div>
+  <div id="room" hidden>Oda <strong id="room-code"></strong><ul id="people"></ul></div>
+  <div id="keys">H: tuşlar · Esc: menü</div>
+  <div id="toasts" role="status"></div>
+  <div id="gauge" hidden></div>
+  <div id="bottom"><div id="hint"></div><div id="label"></div><div id="hotbar"></div></div>
+</div>
+
+<div class="sheet" id="menu">
+  <form class="card" id="menu-form">
+    <h1>Şantiye</h1>
+    <p>Arsa hazır, malzeme geldi. Tek başına ya da arkadaşlarınla aynı evi inşa et.</p>
+    <p id="touch-note">Bu oyun klavye ve fareyle oynanır; telefonda kumanda edilemez.</p>
+    <label>Adın<input type="text" id="name" maxlength="16" autocomplete="off" required></label>
+    <fieldset id="roles"><legend style="font-weight:600;font-size:14px;padding:0 0 6px">Rolün (yalnızca görünüşü değiştirir)</legend></fieldset>
+    <div class="two">
+      <label>Beton modu<select id="mode"><option value="volumetric">Hacimsel: kalıpta yükselir</option><option value="blobs">Kürecik: fiziksel topaklar</option></select></label>
+      <label>Görüntü<select id="quality"><option value="high">Yüksek</option><option value="medium">Orta</option><option value="low">Düşük</option></select></label>
+    </div>
+    <label class="check" id="continue-row" hidden><input type="checkbox" id="continue" checked>Kayıtlı şantiyeden devam et</label>
+    <div class="row"><button class="main" type="submit" value="solo">Tek başına oyna</button><button type="submit" value="host">Oda kur</button></div>
+    <div class="row"><input type="text" id="code" maxlength="4" placeholder="KOD" aria-label="Oda kodu" autocomplete="off"><button class="ghost" type="submit" value="join">Odaya katıl</button></div>
+    <div class="error" id="menu-error" role="alert"></div>
+    <a class="home" href="../">Ana sayfa</a>
+  </form>
+</div>
+
+<div class="sheet" id="loading" hidden><div class="card"><h2 id="loading-text">Şantiye kuruluyor…</h2><progress id="progress" max="1" value="0"></progress></div></div>
+
+<div class="sheet" id="pause" hidden>
+  <div class="card">
+    <h2 id="pause-title">Mola</h2>
+    <dl class="help">
+      <dt>W A S D</dt><dd>yürü · Shift: koş · Boşluk: zıpla</dd>
+      <dt>1 – 0</dt><dd>malzeme ve alet seç (4'e yeniden bas: I profil / nervürlü demir)</dd>
+      <dt>Sol tık</dt><dd>koy ya da aleti kullan</dd>
+      <dt>Sağ tık</dt><dd>koyduğun malzemeyi geri al</dd>
+      <dt>Tekerlek, R, T</dt><dd>serbest çevir (Shift: 1°), 90° çevir, yatır/dik · F+tekerlek: eğ</dd>
+      <dt>G / Q</dt><dd>baktığın malzemenin açısını al / fırlat</dd>
+      <dt>E</dt><dd>makineye bin, el arabası, hortum, sandalye</dd>
+      <dt>C / H</dt><dd>kamera / tuş ipuçlarını gizle</dd>
+    </dl>
+    <div class="two">
+      <label>Fare hızı<input type="range" id="sensitivity" min="0.2" max="3" step="0.1"></label>
+      <label>Ses<input type="range" id="volume" min="0" max="1" step="0.05"></label>
+    </div>
+    <label id="live-mode-row">Beton modu<select id="live-mode"><option value="volumetric">Hacimsel: kalıpta yükselir</option><option value="blobs">Kürecik: fiziksel topaklar</option></select></label>
+    <div class="row"><button class="main" id="resume">Devam et</button><button class="ghost" id="quit">Kaydet ve çık</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="ended" hidden><div class="card"><h2 id="ended-text"></h2><button class="main" id="back">Menüye dön</button></div></div>
+
+<script type="module" src="src/game/main.js"></script>
+</body>
+</html>
