@@ -1,6 +1,7 @@
 /** Kazılabilir şantiye zemini: tek yükseklik haritası, mesh ve Rapier heightfield. */
 import * as THREE from 'three';
-import { applyBoxUV, getMaterial, getTileMeters } from '../assets/ProceduralTextures.js';
+import { applyBoxUV, getTileMeters } from '../assets/ProceduralTextures.js';
+import { groundMaterials } from './Visuals.js';
 
 const WIDTH = 24.4;
 const DEPTH = 21.2;
@@ -23,7 +24,7 @@ export class Terrain {
     this.wait = 0;
     const geometry = new THREE.PlaneGeometry(WIDTH, DEPTH, NX, NZ).rotateX(-Math.PI / 2);
     applyBoxUV(geometry, getTileMeters('soil'));
-    this.mesh = new THREE.Mesh(geometry, getMaterial('soil'));
+    this.mesh = new THREE.Mesh(geometry, groundMaterials());
     this.mesh.name = 'terrain';
     this.mesh.receiveShadow = true;
     scene.add(this.mesh);

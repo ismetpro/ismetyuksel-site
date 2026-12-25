@@ -10,12 +10,18 @@ import { PeerNet } from './PeerNet.js';
 import { Player } from './Player.js';
 import { Sound } from './Sound.js';
 import { UI } from './UI.js';
+import { Finish, advance, detail, createEnvironment, createSky, plantGrass } from './Visuals.js';
 import { GameWorld } from './World.js';
 
 const SAVE_KEY = 'santiye-kayit';
 const STEP = 1 / 60;
 /** ratio: en yüksek piksel oranı; ekran kartı yetişmezse çözünürlük kendiliğinden düşer. */
-const QUALITY = { high: { ratio: 2, shadow: 2048 }, medium: { ratio: 1.25, shadow: 1024 }, low: { ratio: 0.8, shadow: 0 } };
+const QUALITY = {
+  ultra: { ratio: 2, shadow: 4096, clouds: true, grass: 30000, finish: true },
+  high: { ratio: 2, shadow: 2048, clouds: true, grass: 13000 },
+  medium: { ratio: 1.25, shadow: 1024, clouds: true, grass: 5000 },
+  low: { ratio: 0.8, shadow: 0, clouds: false, grass: 0, plain: true },
+};
 const LOWEST_RATIO = 0.65;
 const canvas = document.getElementById('view');
 const ui = new UI();
@@ -27,7 +33,7 @@ let session = null;
 /* ========================================================================== */
 
 function createStage(quality) {
-  const { ratio, shadow } = QUALITY[quality] ?? QUALITY.high;
+  const { ratio, shadow, clouds, grass, finish, plain } = QUALITY[quality] ?? QUALITY.high;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -37,32 +43,16 @@ function createStage(quality) {
   setTextureAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 
   const scene = new THREE.Scene();
-  const haze = new THREE.Color(0xc9dbe6);
-  scene.fog = new THREE.Fog(haze, 55, 190);
+  const haze = new THREE.Color(0xbfd6e6);
+  scene.fog = new THREE.Fog(haze, 48, 175);
   const sunDirection = new THREE.Vector3(0.5, 0.78, -0.42).normalize();
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(180, 32, 16),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: { low: { value: haze }, high: { value: new THREE.Color(0x3f7fc0) }, sun: { value: sunDirection } },
-      vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform vec3 low; uniform vec3 high; uniform vec3 sun; varying vec3 d;
-        void main(){
-          vec3 n = normalize(d);
-          vec3 c = mix(low, high, pow(clamp(n.y, 0.0, 1.0), 0.55));
-          float s = max(dot(n, sun), 0.0);
-          c += vec3(1.0, 0.86, 0.6) * (pow(s, 900.0) * 3.0 + pow(s, 24.0) * 0.16);
-          gl_FragColor = vec4(c, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    })
-  );
-  sky.frustumCulled = false;
-  scene.add(sky, new THREE.HemisphereLight(0xd6e8f7, 0x8a7a62, 1.55));
-  const sun = new THREE.DirectionalLight(0xfff0d8, 3.1);
+  const sky = createSky(haze, sunDirection, clouds);
+  // Gökyüzü ışığı çevre haritasından gelir; yarım küre ışığı yalnızca gölgeleri doldurur.
+  detail.rich = !plain;
+  if (!plain) scene.environment = createEnvironment(renderer, haze, sunDirection);
+  scene.environmentIntensity = 0.62;
+  scene.add(sky, new THREE.HemisphereLight(0xd6e8f7, 0x8a7a62, plain ? 1.55 : 0.5));
+  const sun = new THREE.DirectionalLight(0xffecd0, 3.5);
   sun.castShadow = shadow > 0;
   sun.shadow.mapSize.set(shadow || 1, shadow || 1);
   Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 110 });
@@ -89,7 +79,9 @@ function createStage(quality) {
   };
   /** Son 40 karenin süresine göre çözünürlüğü ayarlar: hedef saniyede 45-60 kare. */
   const spans = [];
+  const polish = finish ? new Finish(renderer) : null;
   const draw = (span) => {
+    advance(span);
     // Sekme değişimi ve takılmalar ölçüyü bozmasın.
     if (span > 0.004 && span < 0.12) spans.push(span);
     if (spans.length >= 40) {
@@ -102,9 +94,10 @@ function createStage(quality) {
       }
     }
     renderer.shadowMap.needsUpdate = renderer.info.render.frame % 2 === 0;
-    renderer.render(scene, camera);
+    if (polish) polish.render(scene, camera);
+    else renderer.render(scene, camera);
   };
-  return { renderer, scene, camera, resize, follow, draw };
+  return { renderer, scene, camera, grass, resize, follow, draw };
 }
 
 /* ========================================================================== */
@@ -421,6 +414,9 @@ async function start(kind, { code, resume }) {
       if (saved) session.game.restore(saved);
       session.createPlayer();
     }
+    session.game.world.step(session.game.queue); // çim ekimi zemini ışınla yoklar
+    session.game.queue.clear();
+    plantGrass(session.game, stage.grass);
     session.open();
     ui.setLiveMode(session.game.blobMode, session.authority);
     ui.progress(0.95);

@@ -14,6 +14,7 @@ import { Concrete } from './Concrete.js';
 import { Structures } from './Structures.js';
 import { Machines } from './Machines.js';
 import { Terrain } from './Terrain.js';
+import { Puffs } from './Visuals.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = (x = 0, y = 0, z = 0, w = 1) => new THREE.Quaternion(x, y, z, w);
@@ -944,6 +945,7 @@ function crackMaterial() {
 class Dust {
   constructor(scene, count = 260) {
     this.items = Array.from({ length: count }, () => ({ life: 0, p: V(), v: V() }));
+    this.puffs = new Puffs(scene);
     this.cursor = 0;
     this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1 }), count);
     this.mesh.frustumCulled = false;
@@ -967,9 +969,11 @@ class Dust {
       this.cursor = (this.cursor + 1) % this.items.length;
     }
     this.mesh.instanceColor.needsUpdate = true;
+    this.puffs.burst(at, tint, Math.ceil(amount * 0.45), spread);
   }
 
   update(dt) {
+    this.puffs.update(dt);
     this.items.forEach((item, i) => {
       if (item.life <= 0) return;
       item.life -= dt;
