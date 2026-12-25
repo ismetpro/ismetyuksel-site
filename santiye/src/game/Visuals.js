@@ -93,7 +93,7 @@ const GROUND_BUMP = THREE.ShaderChunk.bumpmap_pars_fragment.replace(
     vec2 dx = dFdx(vBumpMapUv);
     vec2 dy = dFdy(vBumpMapUv);
     float here = groundHeight(vBumpMapUv);
-    float fade = 1.0 - smoothstep(5.0, 22.0, length(vViewPosition));
+    float fade = 1.0 - smoothstep(3.0, 14.0, length(vViewPosition));
     return vec2(groundHeight(vBumpMapUv + dx) - here, groundHeight(vBumpMapUv + dy) - here) * fade;
   }`
 );
@@ -386,5 +386,7 @@ export const detail = { rich: true };
 export const groundMaterials = () => {
   if (!detail.rich) return getMaterial('soil');
   enrichGround(getMaterial('grass'), false);
-  return enrichGround(getMaterial('soil').clone(), true);
+  const soil = getMaterial('soil').clone();
+  soil.bumpScale = 1.3; // güçlü kabartma yatık bakışta çizgi çizgi görünüyordu
+  return enrichGround(soil, true);
 };
