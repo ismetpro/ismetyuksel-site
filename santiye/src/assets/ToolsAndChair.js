@@ -786,3 +786,32 @@ export function createLadder({ length = 3.4 } = {}) {
     viewmodel: { position: [0.62, -0.46, -1.15], rotationEuler: [-0.9, 0.2, 0.16], scale: 0.4 },
   });
 }
+
+/* ========================================================================== */
+/* Çekiç                                                                       */
+/* ========================================================================== */
+
+/** Marangoz çekici: önü çivi çakar, arkadaki çatal kalıp söker. */
+export function createHammer() {
+  const group = new THREE.Group();
+  const geometry = cachedGeometry('hammer', () => {
+    const builder = new MeshBuilder();
+    const at = (x, y, z, tilt = 0) => new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationX(tilt));
+    builder.chamferedBox(0.024, 0.2, 0.034, 0.008, { material: 1, matrix: at(0, 0.16, 0) });
+    builder.chamferedBox(0.032, 0.15, 0.042, 0.01, { material: 2, matrix: at(0, 0, 0) });
+    builder.chamferedBox(0.03, 0.034, 0.05, 0.005, { material: 0, matrix: at(0, 0.27, 0) });
+    builder.chamferedBox(0.036, 0.036, 0.036, 0.006, { material: 0, matrix: at(0, 0.27, -0.048) });
+    for (const side of [-1, 1]) builder.chamferedBox(0.01, 0.014, 0.075, 0.004, { material: 0, matrix: at(side * 0.01, 0.262, 0.055, 0.35) });
+    return builder.build([getTileMeters('steel_raw'), getTileMeters('wood_grain'), 1]);
+  });
+  const mesh = addMesh(group, 'hammer_mesh', geometry, [getMaterial('steel_raw'), getMaterial('wood_grain'), getMaterial('rubber')]);
+  return finalizeAsset(group, {
+    assetId: 'hammer',
+    category: 'tool',
+    physics: toolPhysics(0.8, 9, { restitution: 0.1 }),
+    colliders: [cuboidCollider([0.018, 0.18, 0.05], [0, 0.1, 0])],
+    anchors: { grip_pivot: createAnchor(group, 'grip_pivot') },
+    parts: { mesh },
+    viewmodel: { position: [0.24, -0.27, -0.5], rotationEuler: [-0.25, 0.15, 0.12], scale: 1 },
+  });
+}

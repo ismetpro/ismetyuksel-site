@@ -10,6 +10,7 @@ import { PeerNet } from './PeerNet.js';
 import { Player } from './Player.js';
 import { Sound } from './Sound.js';
 import { Touch, isTouch } from './Touch.js';
+import { buildingOf } from './Buildings.js';
 import { UI } from './UI.js';
 import { Finish, advance, bakeSky, detail, createEnvironment, createSky, plantGrass } from './Visuals.js';
 import { GameWorld } from './World.js';
@@ -351,7 +352,8 @@ class Session {
 function readSave(mode) {
   try {
     const state = JSON.parse(localStorage.getItem(SAVE_KEYS[mode]));
-    return state?.version === 1 ? state : null;
+    // Şemasız klasik kayıt, bina seçimi gelmeden öncekidir; yeni şemaya uymaz.
+    return state?.version === 1 && (mode !== 'classic' || state.plan) ? state : null;
   } catch {
     return null;
   }
@@ -373,7 +375,7 @@ async function openRoom(code) {
   return net;
 }
 
-async function start(kind, { code, mode, resume }) {
+async function start(kind, { code, mode, building, resume }) {
   sound.volume = ui.settings.volume;
   sound.start();
   ui.show('loading');
@@ -417,7 +419,7 @@ async function start(kind, { code, mode, resume }) {
       ui.progress(0.8);
       session.createWorld();
       const saved = resume ? readSave(mode) : null;
-      session.game.setMode(mode);
+      session.game.setMode(mode, building);
       if (saved) session.game.restore(saved);
       session.createPlayer();
     }
@@ -564,6 +566,10 @@ document.addEventListener('visibilitychange', () => {
   if (touch && playing) setPlaying(false);
 });
 
-ui.onMode = (mode) => ui.offerSave(readSave(mode) !== null);
+ui.onMode = (mode) => {
+  const saved = readSave(mode);
+  const building = saved?.plan && buildingOf(saved.plan.building);
+  ui.offerSave(saved && (building ? `${building.id}. ${building.name}` : ''));
+};
 ui.onMode(ui.settings.mode);
 if (new URLSearchParams(location.search).has('debug')) window.debugSession = () => session;

@@ -62,6 +62,7 @@ define('cutting_saw', 'tool', Tools.createCuttingSaw);
 define('shovel', 'tool', Tools.createShovel);
 define('contractor_chair', 'tool', Tools.createContractorChair); // eski kayıtlar için
 define('ladder', 'tool', Tools.createLadder);
+define('hammer', 'tool', Tools.createHammer);
 
 define('worker_character', 'character', Worker.createWorkerCharacter);
 
@@ -106,7 +107,7 @@ export const HOTBAR = Object.freeze(
   [
     { slot: 1, label: 'Tuğla', held: 'brick', placed: 'brick' },
     { slot: 2, label: 'Harç', held: 'trowel', placed: 'mortar_patch' },
-    { slot: 3, label: 'Balyoz', held: 'sledgehammer', placed: null },
+    { slot: 3, label: 'Balyoz', held: 'sledgehammer', placed: null, variants: ['sledgehammer', 'hammer'] },
     { slot: 4, label: 'Çelik bar', held: 'steel_ibeam', placed: 'steel_ibeam', variants: ['steel_ibeam', 'rebar'] },
     { slot: 5, label: 'Gaz beton', held: 'aac_block', placed: 'aac_block' },
     { slot: 6, label: 'Bordex', held: 'bordex_panel', placed: 'bordex_panel' },
@@ -155,7 +156,7 @@ export const AssetRegistry = Object.freeze({
    * Oyuna girmeden dokuları ve paylaşılan geometrileri hazırlar; ilk yerleştirmede takılma olmaz.
    * @param {(progress:number) => void} [onProgress] 0..1
    */
-  async preload(ids = ['brick', 'brick_debris', 'mortar_patch', 'steel_ibeam', 'rebar', 'aac_block', 'aac_debris', 'bordex_panel', 'wood_beam', 'trowel', 'sledgehammer', 'cutting_saw', 'shovel', 'ladder'], onProgress) {
+  async preload(ids = ['brick', 'brick_debris', 'mortar_patch', 'steel_ibeam', 'rebar', 'aac_block', 'aac_debris', 'bordex_panel', 'wood_beam', 'trowel', 'sledgehammer', 'cutting_saw', 'shovel', 'ladder', 'hammer'], onProgress) {
     await preloadTextures(TEXTURE_NAMES, () => {});
     for (const [index, id] of ids.entries()) {
       this.dispose(this.create(id));

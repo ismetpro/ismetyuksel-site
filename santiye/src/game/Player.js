@@ -5,6 +5,7 @@ import { mountViewmodel } from '../assets/BuildingMaterials.js';
 import { setShovelLoad, setTrowelLoad, updateCuttingSaw } from '../assets/ToolsAndChair.js';
 import { SLEDGE_HIT_PHASE } from '../assets/WorkerCharacter.js';
 import { CONCRETE_BIT, PLAYER_BIT, memberOf, without } from './groups.js';
+import { PLAN_REACH } from './Blueprint.js';
 import { PLACEABLE, createModel, localBounds, poseArray } from './World.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -25,6 +26,8 @@ const FLUSH = Math.PI / 6;
 const JUMP = 4.4;
 const REACH = 4.2;
 const TOOL_REACH = 2.7;
+/** Basılı tutunca şemadaki işlerin arası, saniye. */
+const PACE = { put: 0.13, nail: 0.17, mortar: 0.09, strip: 0.15, dig: 0.3 };
 const SWING_SECONDS = 0.75;
 const HALF_TURN = Math.PI / 2;
 /** Merdiven: yaslanma açıları (dik duvara göre), tırmanma hızı ve tutunma uzaklığı. */
@@ -41,6 +44,7 @@ const TOOL_HINTS = {
   trowel: 'Sol tık: yüzeye harç sür, basılı tut: boydan boya sür · üstüne konan malzeme yapışır',
   sledgehammer: 'Sol tık: vur',
   shovel: 'Sol tık: toprak al / boşalt',
+  hammer: 'Sol tık: işaretli yere çivi çak ya da kalıbı sök, basılı tutup gezdir · 3: balyoz',
   cutting_saw: 'Gaz beton ya da bordex üzerinde iki noktaya sol tıkla: aralarından keser',
 };
 const LADDER_HINT = 'Sol tık: duvara ya da baktığın yere kur · Sağ tık: al · W: tırman · S: in · Boşluk: atla · Q: fırlat';
@@ -91,6 +95,9 @@ export class Player {
     this.thirdPerson = false;
     this.askedWait = 0;
     this.repeat = 0;
+    /** Klasikte bir iş bitince sıradaki alet kendiliğinden ele gelir. */
+    this.flow = false;
+    this.switchWait = 0;
     this.soil = 0;
     this.swings = 0;
     this.swing = null;
@@ -123,6 +130,14 @@ export class Player {
     this.ghostGood = new THREE.MeshBasicMaterial({ color: 0x5dff8a, transparent: true, opacity: 0.42, depthWrite: false });
     this.ghostBad = new THREE.MeshBasicMaterial({ color: 0xff4a3d, transparent: true, opacity: 0.42, depthWrite: false });
     this.cutLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(), V()]), new THREE.LineBasicMaterial({ color: 0xff3b1f, depthTest: false }));
+    this.jobBox = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.ghostGood);
+    this.jobBox.matrixAutoUpdate = false;
+    this.jobBox.visible = false;
+    game.scene.add(this.jobBox);
+    game.onSolid = () => {
+      const top = this.place && this.place.seat !== 'nozzle' ? null : game.plan.lift(this.position);
+      if (top !== null) this.teleport(this.position.clone().setY(top + 0.02));
+    };
     this.cutLine.frustumCulled = false;
     this.cutLine.visible = false;
     game.scene.add(this.cutLine);
@@ -148,6 +163,7 @@ export class Player {
 
   selectSlot(slot) {
     if (this.place?.seat === 'nozzle') return;
+    this.flow = false;
     if (this.slot === slot && !this.carry && this.entry.variants) this.variant = (this.variant + 1) % this.entry.variants.length;
     this.slot = slot;
     this.carry = null;
@@ -157,6 +173,43 @@ export class Player {
     this.kick = 1;
     this.sound.play('click');
     this.showHeld();
+  }
+
+  /** Verilen malzemeyi ya da aleti ele alır; beton için pompanın hortumunu ister. */
+  equip(type) {
+    const { machines } = this.game;
+    const pump = machines.find('concrete_pump').object;
+    if (type === 'concrete') {
+      if (this.place) return;
+      if (machines.occupantOf(pump, 'nozzle') !== null) return void this.toast('Beton hortumu başkasında.');
+      return void this.request({ a: 'use', id: pump.id, seat: 'nozzle' });
+    }
+    if (this.place?.seat === 'nozzle') return void this.request({ a: 'leave' });
+    if (this.place) return;
+    const entry = HOTBAR.find((item) => item.held === type || item.variants?.includes(type));
+    this.slot = entry.slot;
+    this.variant = Math.max(0, entry.variants?.indexOf(type) ?? 0);
+    Object.assign(this, { carry: null, cutStart: null, tilt: 0, lean: 0, kick: 1, repeat: 0.3 });
+    this.showHeld();
+  }
+
+  /** X tuşu: şemada sıradaki işin aleti. */
+  equipNext() {
+    this.flow = true;
+    this.switchWait = 0;
+    if (this.game.plan?.curing && !this.game.plan.need()) this.toast('Beton sertleşiyor, birazdan sökülür.');
+  }
+
+  /** Elindekiyle yapılacak iş kalmadıysa sıradakine geçer. */
+  follow(dt) {
+    this.switchWait -= dt;
+    const { plan } = this.game;
+    if (!plan || !this.flow || this.switchWait > 0 || (this.place && this.place.seat !== 'nozzle')) return;
+    if (plan.has(this.place ? 'concrete' : this.held)) return;
+    const need = plan.need();
+    if (!need) return;
+    this.switchWait = 0.5;
+    this.equip(need);
   }
 
   showHeld() {
@@ -210,6 +263,7 @@ export class Player {
     this.keys.add(code);
     if (/^Digit\d$/.test(code)) return void this.selectSlot(Number(code[5]));
     if (code === 'KeyE') return void this.interact();
+    if (code === 'KeyX' && this.game.plan) return void this.equipNext();
     if (this.place) {
       if (code === 'KeyQ') this.request({ a: 'toggle', what: 'main' });
       if (code === 'KeyU') this.request({ a: 'toggle', what: 'upright' });
@@ -363,17 +417,31 @@ export class Player {
     return plan;
   }
 
+  /** Klasik mod: eldeki aletle bakılan yerde yapılacak iş. */
+  findJob() {
+    const { plan } = this.game;
+    const type = this.place?.seat === 'nozzle' ? 'concrete' : this.place ? null : this.held;
+    if (!plan?.has(type)) return null;
+    const { origin, direction, point } = this.aim(PLAN_REACH);
+    return plan.find(type, origin, direction, point ? origin.distanceTo(point) + 0.4 : Infinity);
+  }
+
+  doJob(slot) {
+    if (this.asked === slot && this.askedWait > 0) return;
+    Object.assign(this, { asked: slot, askedWait: slot.kind === 'dig' ? 0.2 : 0.6, repeat: PACE[slot.kind], flow: true, kick: 1.6 });
+    this.request({ a: 'work', slot: slot.index });
+  }
+
   /** Klasik mod: bakılan boş yuva ve oraya oturacak malzemenin duruşu; yoksa null. */
   snapPlan() {
     const { plan, RAPIER, world, mortarHandles, terrain } = this.game;
-    if (!plan || this.held === 'cut_piece') return null;
-    const { origin, direction, point } = this.aim(REACH + 1);
-    const slot = plan.find(this.held, origin, direction, point ? origin.distanceTo(point) + 0.15 : Infinity);
+    if (!plan) return null;
+    const slot = this.findJob();
     if (!slot) return null;
     const shape = new RAPIER.Cuboid(...slot.size.toArray().map((v) => Math.max(v * 0.2, v / 2 - 0.03)));
     const free = world.intersectionWithShape(slot.position, slot.quaternion, shape, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined, (collider) => {
       if (collider.handle === terrain.collider.handle || mortarHandles.has(collider.handle)) return false;
-      return this.game.objectAt(collider.handle)?.slot === undefined;
+      return !plan.solids.has(collider.handle) && this.game.objectAt(collider.handle)?.slot === undefined;
     }) === null;
     return { slot, position: slot.position, quaternion: slot.quaternion, free };
   }
@@ -392,6 +460,10 @@ export class Player {
     const active = !this.place && this.placing && !this.thirdPerson;
     if (this.ghost) this.ghost.visible = false;
     this.plan = null;
+    const tool = !this.placing || this.place?.seat === 'nozzle';
+    this.job = tool ? this.findJob() : null;
+    this.jobBox.visible = Boolean(this.job);
+    if (this.job) this.jobBox.matrix.copy(this.job.matrix);
     if (!active) return;
     const snap = this.snapPlan();
     const key = snap ? `${this.held}:${JSON.stringify(snap.slot.options)}` : this.carry ?? this.held;
@@ -435,10 +507,11 @@ export class Player {
     if (slot) {
       // Konukta onay gelene dek aynı yuva yeniden istenmesin.
       if (this.asked === slot && this.askedWait > 0) return;
-      Object.assign(this, { asked: slot, askedWait: 0.6, repeat: 0.16 });
+      Object.assign(this, { asked: slot, askedWait: 0.6, repeat: PACE.put, flow: true });
       this.request({ a: 'place', type: this.held, slot: slot.index });
       return void this.spendHeld();
     }
+    if (this.game.plan?.has(this.held) && this.held !== 'ladder') return void this.toast('Mavi işaretli yere bak.');
     this.request({ a: 'place', type: this.held, options: this.carry?.options ?? {}, pose: poseArray(this.plan.position, this.plan.quaternion) });
     this.spendHeld();
   }
@@ -458,8 +531,10 @@ export class Player {
     if (this.cutStart) return void (this.cutStart = null);
     const { object } = this.aim(REACH);
     if (!object || object.native || !PLACEABLE.includes(object.type)) return;
+    const stripping = this.game.plan?.stripOf(object);
     this.request({ a: 'take', id: object.id });
     this.sound.play('click');
+    if (stripping) return void (this.flow = true);
     const entry = HOTBAR.find((item) => item.placed === object.type || item.variants?.includes(object.type));
     if (object.type === 'cut_piece' || (entry && Object.keys(object.options ?? {}).length)) this.carry = { type: object.type, options: object.options };
     else if (entry) {
@@ -480,11 +555,20 @@ export class Player {
       this.repeat = 0.35;
       return void this.putDown();
     }
-    ({ trowel: this.spreadMortar, sledgehammer: this.startSwing, shovel: this.useShovel, cutting_saw: this.markCut })[this.held].call(this, false);
+    if (this.job) return void this.doJob(this.job);
+    if (this.game.plan?.has(this.held)) return void this.toast('İşaretli yere bak.');
+    ({ trowel: this.spreadMortar, hammer: this.tapHammer, sledgehammer: this.startSwing, shovel: this.useShovel, cutting_saw: this.markCut })[this.held].call(this, false);
   }
 
   release() {
     this.mouseDown = false;
+  }
+
+  tapHammer() {
+    this.kick = 1.6;
+    const { point } = this.aim(TOOL_REACH);
+    if (point) this.sound.play('hit', point, 2);
+    if (!this.game.plan) this.toast('Çekiç klasik modda çivi çakar ve kalıp söker.');
   }
 
   /** @param {boolean} [dragging] basılı tutarken: yer doluysa sessizce geç */
@@ -589,10 +673,13 @@ export class Player {
     this.repeat -= dt;
     // Basılı tutup gezdirince şemadaki yuvalar sırayla dolar.
     if (this.mouseDown && this.repeat <= 0 && this.placing && this.plan?.slot && this.plan.free) this.putDown();
+    if (this.mouseDown && this.repeat <= 0 && !this.place && this.job) this.doJob(this.job);
+    if (this.mouseDown && this.place?.seat === 'nozzle') this.flow = true;
+    this.follow(dt);
     if (this.refill > 0) {
       this.refill -= dt;
       if (this.refill <= 0 && this.held === 'trowel' && !this.place) setTrowelLoad(this.shown.userData.asset, 1);
-    } else if (this.mouseDown && this.held === 'trowel' && !this.place) this.spreadMortar(true);
+    } else if (this.mouseDown && this.held === 'trowel' && !this.place && !this.job && !this.game.plan?.has('trowel')) this.spreadMortar(true);
     if (this.swing) {
       this.swing.time += dt / SWING_SECONDS;
       if (!this.swing.hit && this.swing.time >= SLEDGE_HIT_PHASE) {
@@ -643,6 +730,7 @@ export class Player {
   }
 
   interact() {
+    this.flow = false;
     if (this.place) return this.request({ a: 'leave' });
     const target = this.findTarget();
     if (target?.id) this.request({ a: 'use', id: target.id, seat: target.seat });
@@ -729,14 +817,17 @@ export class Player {
 
   /** Tutunulan merdiven: { up, toward, over } ya da null. */
   findLadder() {
-    for (const { asset } of this.game.ladders) {
+    for (const object of this.game.ladders) {
+      const { asset } = object;
       const up = V(0, 1, 0).applyQuaternion(asset.quaternion);
       if (up.y < 0.6) continue; // yatık merdivene tırmanılmaz
       const [width, length] = asset.userData.size;
       const local = this.position.clone().setY(this.position.y + 0.1).sub(asset.position).applyQuaternion(asset.quaternion.clone().invert());
       if (Math.abs(local.x) > width / 2 + 0.2 || Math.abs(local.z) > GRAB || local.y < -length / 2 - 0.2 || local.y > length / 2 + 0.4) continue;
       const toward = V(0, 0, -(Math.sign(local.z) || 1)).applyQuaternion(asset.quaternion).setY(0).normalize();
-      return { up, toward, over: local.y > length / 2 + 0.12 };
+      // Bina içinde tavan alçaktır: döşemeyi geçince merdivenin ucuna çıkmadan kata adım atılır.
+      const inside = object.slot !== undefined;
+      return { object, inside, up, toward, over: local.y > length / 2 + (inside ? -0.4 : 0.12) };
     }
     return null;
   }
@@ -745,6 +836,7 @@ export class Player {
   climb(wish, pace, dt) {
     this.letGo -= dt;
     const ladder = this.letGo > 0 || this.fall > 0.5 ? null : this.findLadder();
+    this.climbing = ladder?.inside ? ladder.object : null;
     if (!ladder) return null;
     if (this.down('Space') && !this.grounded) {
       this.letGo = 0.5;
@@ -779,7 +871,7 @@ export class Player {
     if (this.drift.lengthSq() < 1e-4) this.drift.set(0, 0, 0);
     if (climbing) this.drift.set(0, 0, 0);
     const move = climbing ?? this.drift.clone().multiplyScalar(dt).setY(this.fall * dt);
-    this.controller.computeColliderMovement(this.collider, move, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, without(CONCRETE_BIT));
+    this.controller.computeColliderMovement(this.collider, move, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, without(CONCRETE_BIT), (collider) => !this.climbing || this.game.objectAt(collider.handle) !== this.climbing);
     const done = this.controller.computedMovement();
     const next = V(this.position.x + done.x, this.position.y + done.y, this.position.z + done.z);
     this.grounded = this.controller.computedGrounded() && this.fall <= 0;

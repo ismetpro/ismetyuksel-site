@@ -26,7 +26,7 @@ export const poseArray = (p, q) => [r3(p.x), r3(p.y), r3(p.z), r4(q.x), r4(q.y),
 
 /** Oyuncunun dünyaya koyabildikleri. */
 export const PLACEABLE = Object.freeze(['brick', 'steel_ibeam', 'rebar', 'aac_block', 'bordex_panel', 'wood_beam', 'cut_piece', 'contractor_chair', 'ladder']);
-const MAX_PLACED = 2500;
+const MAX_PLACED = 6000;
 /** Mahallede çok sayıda bulunan, tek çizimde toplanan modeller. */
 const BATCHED = Object.freeze(['site_fence', 'sidewalk_straight', 'wooden_pallet', 'traffic_cone', 'road_straight']);
 const MORTAR = Object.freeze({ gap: 0.01, cureSeconds: 45, wet: 20, cured: 160 });
@@ -93,7 +93,7 @@ export function localBounds(asset) {
 }
 
 /** Boyu değişebilen malzemeler ve sınırları (m). */
-const SIZED = Object.freeze({ wood_beam: { length: [0.3, 4] }, steel_ibeam: { length: [0.3, 4] }, aac_block: { length: [0.1, 0.4] }, bordex_panel: { height: [0.3, 2.4] } });
+const SIZED = Object.freeze({ wood_beam: { length: [0.2, 7] }, steel_ibeam: { length: [0.3, 4] }, rebar: { length: [0.3, 7] }, aac_block: { length: [0.05, 0.6], height: [0.1, 0.4], thickness: [0.08, 0.15] }, bordex_panel: { width: [0.05, 1.2], height: [0.05, 2.4] } });
 
 /** Yalnızca bilinen seçenekler; ağdan gelen istek modele rastgele veri taşıyamaz. */
 function cleanOptions(type, options) {
@@ -162,10 +162,11 @@ export class GameWorld {
     });
   }
 
-  setMode(mode) {
+  setMode(mode, building) {
     if (mode !== 'classic' || this.plan) return;
     this.mode = mode;
-    this.plan = new Blueprint(this);
+    this.plan = new Blueprint(this, building);
+    this.machines.clearSite();
   }
 
   register(object) {
@@ -346,6 +347,16 @@ export class GameWorld {
     if (!this.authority && cells) this.concrete.setCells(cells);
   }
 
+  on_work({ slot: index, amount }) {
+    const slot = this.plan?.slots[index];
+    if (!slot) return;
+    this.plan.work(index, amount);
+    const sound = { nail: 'hit', mortar: 'mortar', strip: 'place', dig: 'dig' }[slot.kind];
+    if (sound) this.sound?.play(sound, slot.position, 3);
+    if (slot.kind === 'dig') this.dust.burst(slot.position, 0x7a4c2b, 8, 0.6);
+    if (slot.kind === 'pour' && slot.done) this.onSolid?.();
+  }
+
   on_seat(event) {
     this.machines.seat(event);
   }
@@ -381,15 +392,67 @@ export class GameWorld {
 
   /** Klasik mod: malzeme şemadaki yuvasına oturur ve sabit kalır. */
   fillSlot(playerId, type, index) {
-    const slot = this.plan?.claim(index, type);
+    const slot = this.plan?.claim(index, (wanted) => wanted.kind === 'put' && wanted.type === type);
     if (!slot || this.placed >= MAX_PLACED) return;
     const { stage } = this.plan;
     this.emit({ e: 'spawn', id: `p${this.nextId++}`, type, options: slot.options, pose: poseArray(slot.position, slot.quaternion), owner: playerId, embedded: true, slot: index });
-    if (this.plan.stage === stage) return;
-    this.notify(this.plan.stage ? `${stage.title} tamam! Sırada: ${this.plan.stage.title} (${this.plan.stage.name})` : 'Ev bitti! Eline sağlık.');
+    this.announce(stage);
+  }
+
+  /** Aşama bittiyse sıradakini duyurur. */
+  announce(before) {
+    const { stage, building } = this.plan;
+    if (stage !== before) this.notify(stage ? `${before.title} tamam! Sırada: ${stage.title}` : `${building.name} bitti! Eline sağlık.`);
+  }
+
+  /** Klasik mod: kazmak, çivi çakmak, harç sürmek, kalıp sökmek. */
+  act_work(playerId, { slot: index }) {
+    const { plan } = this;
+    const slot = plan?.claim(index, ({ kind }) => kind !== 'put' && kind !== 'pour');
+    if (!slot) return;
+    const { stage } = plan;
+    if (slot.kind === 'strip') this.remove(slot.target.object);
+    else if (slot.kind === 'dig') this.digPit(slot, Blueprint.dug(slot));
+    else this.emit({ e: 'work', slot: index, amount: 1 });
+    this.announce(stage);
+  }
+
+  digPit(slot, amount) {
+    const { x, z } = slot.position;
+    this.terrain.sink(x, z, 0.36, slot.size.y * Math.min(1, amount));
+    this.wakeSpot(x, z);
+    this.emit({ e: 'work', slot: slot.index, amount: amount >= 0.99 ? 1 : amount });
+  }
+
+  /** Kalıba beton: ara seviyeler seyrek, dolunca hemen yollanır. */
+  fillPour(slot, dt) {
+    const { plan } = this;
+    const { stage } = plan;
+    const amount = slot.amount + Blueprint.pace(slot) * dt;
+    if (amount >= 1) {
+      this.emit({ e: 'work', slot: slot.index, amount: 1 });
+      return this.announce(stage);
+    }
+    plan.work(slot.index, amount);
+    if (this.time - (slot.sentAt ?? -1) < 0.2) return;
+    slot.sentAt = this.time;
+    this.broadcast({ e: 'work', slot: slot.index, amount: r3(amount) });
+  }
+
+  /** Ekskavatörle açılan çukur da sayılır. */
+  checkPits() {
+    const { stage } = this.plan;
+    if (stage?.slots[0].kind !== 'dig') return;
+    for (const slot of [...this.plan.ready]) {
+      if (this.terrain.height(slot.position.x, slot.position.z) > -slot.size.y * 0.8) continue;
+      this.digPit(slot, 1);
+    }
+    this.announce(stage);
   }
 
   remove(object) {
+    const strip = this.plan?.stripOf(object);
+    if (strip) this.emit({ e: 'work', slot: strip.index, amount: 1 });
     this.machines.releaseObject(object);
     this.wakeAround(object.asset);
     this.emit({ e: 'despawn', id: object.id });
@@ -421,7 +484,10 @@ export class GameWorld {
 
   act_take(playerId, { id }) {
     const object = this.objects.get(id);
-    if (object && !object.native && PLACEABLE.includes(object.type)) this.remove(object);
+    if (!object || object.native || !PLACEABLE.includes(object.type)) return;
+    const stage = this.plan?.stage;
+    this.remove(object);
+    if (stage && this.plan.level > this.plan.stages.indexOf(stage)) this.announce(stage);
   }
 
   act_mortar(playerId, { obj, pose, size }) {
@@ -718,6 +784,11 @@ export class GameWorld {
       this.calm();
       this.scanBonds(dt);
       this.structures.update(dt);
+      this.pitWait = (this.pitWait ?? 0) - dt;
+      if (this.plan && this.pitWait <= 0) {
+        this.pitWait = 0.5;
+        this.checkPits();
+      }
     } else this.queue.clear();
     this.terrain.update(dt);
     this.concrete.update(dt, this.authority);
@@ -739,7 +810,7 @@ export class GameWorld {
   animate(dt) {
     for (const object of this.objects.values()) if (object.goal) this.approach(object, dt);
     this.machines.animate(dt);
-    this.plan?.refresh();
+    this.plan?.refresh(dt);
     for (const item of [...this.debris]) {
       item.age += dt;
       if (Materials.updateDebrisFade(item.set, item.age)) this.dropDebris(item);
@@ -846,6 +917,7 @@ export class GameWorld {
     return {
       version: 1,
       mode: this.mode,
+      plan: this.plan?.serialize(),
       nextId: this.nextId,
       spawns,
       patches,
@@ -864,11 +936,13 @@ export class GameWorld {
   restore(state) {
     const { sound } = this;
     this.sound = null;
-    this.setMode(state.mode);
+    this.setMode(state.mode, state.plan?.building);
+    if (this.plan) this.plan.loading = true;
     this.terrain.setHeights(state.terrain);
     this.terrain.rebuild();
     this.concrete.setCells(state.cells);
     state.spawns.forEach((event) => this.on_spawn(event));
+    this.plan?.load(state.plan);
     state.patches.forEach((event) => this.on_patch(event));
     for (const event of state.cracks ?? []) {
       this.on_crack(event);

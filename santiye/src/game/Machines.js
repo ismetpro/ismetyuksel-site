@@ -30,6 +30,8 @@ const PARKING = [
   ['concrete_pump', 'pompa', 3.6, -1.5, 0],
   ['excavator', 'ekskavator', -3.2, 3.2, 0.3],
 ];
+/** Klasik modda bina yeri boşalsın diye. */
+const CLASSIC_PARKING = { wheelbarrow: [-0.4, 2.2, 0], excavator: [0.6, 5.6, -Math.PI / 2] };
 const FLOW = Object.freeze({ mixer: 0.07, filling: 0.2, nozzle: 0.09 });
 /** Hazne, görünen hacminin bu kadar katı beton basar; mikser sık sık yanaşmasın. */
 const HOPPER_LOADS = 6;
@@ -40,6 +42,7 @@ export class Machines {
   constructor(game) {
     this.game = game;
     this.list = [];
+    this.parking = Object.fromEntries(PARKING.map(([type, , x, z, turn]) => [type, [x, z, turn]]));
     /** Oyuncu -> { object, seat } */
     this.occupants = new Map();
     this.onSeat = () => {};
@@ -189,15 +192,27 @@ export class Machines {
     this.pourConcrete(dt);
   }
 
+  clearSite() {
+    Object.assign(this.parking, CLASSIC_PARKING);
+    for (const type of Object.keys(CLASSIC_PARKING)) this.sendHome(this.find(type), 0.03);
+  }
+
   /** Haritadan düşen ya da sahadan uzağa savrulan makine yerine döner. */
   bringBack({ asset, type, object }) {
     const { x, y, z } = asset.position;
     const far = type === 'wheelbarrow' && Math.hypot(x, z) > 45 && this.occupantOf(object, 'push') === null;
     if (y > -6 && !far) return;
-    const [, , px, pz, turn] = PARKING.find(([kind]) => kind === type);
+    this.sendHome(this.machineOf(object), 0.4);
+  }
+
+  sendHome({ asset, type }, lift) {
+    const [px, pz, turn] = this.parking[type];
     const { body, wheelBody } = this.game.physics.get(asset);
     const rotation = Q().setFromAxisAngle(V(0, 1, 0), turn);
-    const position = V(px, this.game.terrainHeightUnder({ x: px, z: pz }) + 0.4, pz);
+    const position = V(px, this.game.terrainHeightUnder({ x: px, z: pz }) + lift, pz);
+    asset.position.copy(position);
+    asset.quaternion.copy(rotation);
+    asset.updateMatrixWorld(true);
     for (const part of [body, wheelBody]) {
       if (!part) continue;
       const offset = part === wheelBody ? V(...asset.userData.wheelJoint.anchor).applyQuaternion(rotation) : V();
@@ -373,9 +388,21 @@ export class Machines {
     const holder = this.occupantOf(pump.object, 'nozzle');
     const player = holder === null ? null : this.game.players.get(holder);
     if (player && player.input.use > 0 && pump.hopper > 0.01) {
+      // Klasikte hortum yalnızca sıradaki kalıba döker; ortalık betonla dolmaz.
+      const slot = this.planPour(player);
+      if (this.game.plan?.stage && !slot) return;
       const origin = pump.asset.userData.anchors.nozzle_emit_point.getWorldPosition(V());
-      yield { machine: pump, origin, velocity: this.throwAt(player, origin), rate: FLOW.nozzle };
+      yield { machine: pump, origin, velocity: this.throwAt(player, origin), rate: FLOW.nozzle, slot };
     }
+  }
+
+  /** Hortumu tutanın baktığı boş kalıp. */
+  planPour({ eye, yaw, pitch }) {
+    const { plan, RAPIER, world } = this.game;
+    if (!plan?.stage || !eye) return null;
+    const aim = V(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+    const hit = world.castRay(new RAPIER.Ray(eye, aim), 9, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, without(PLAYER_BIT));
+    return plan.find('concrete', V().copy(eye), aim, hit ? hit.timeOfImpact + 0.4 : Infinity);
   }
 
   /** Akışın çıkış hızı: baktığı noktaya düşecek şekilde. */
@@ -418,7 +445,12 @@ export class Machines {
     for (const outlet of this.outlets()) {
       const volume = outlet.rate * dt;
       const share = volume / (pump.asset.userData.hopper.capacity * HOPPER_LOADS);
-      if (outlet.machine === pump) pump.hopper = Math.max(0, pump.hopper - share);
+      // Klasikte mikser pompayı arkadan besler.
+      if (outlet.machine === pump && !game.plan) pump.hopper = Math.max(0, pump.hopper - share);
+      if (outlet.slot) {
+        game.fillPour(outlet.slot, dt);
+        continue;
+      }
       if (outlet.filling) {
         pump.hopper = Math.min(1, pump.hopper + share);
         continue;
@@ -437,6 +469,8 @@ export class Machines {
 
   land(point, normal, volume, source, object = null) {
     const { game } = this;
+    const form = game.plan?.under(point);
+    if (form) return void game.fillPour(form, volume / FLOW.nozzle);
     if (source.type !== 'wheelbarrow' && object?.type === 'wheelbarrow') {
       if (this.fillBarrowAt(point.clone().setY(point.y + 0.05), 'concrete', volume)) return;
     }
@@ -483,7 +517,7 @@ export class Machines {
       const holder = this.occupantOf(object, 'nozzle');
       if (holder === null) continue;
       const miss = followNozzle(asset, 1 - Math.exp(-4 * dt));
-      machine.stretched = miss > 1.6 ? machine.stretched + dt : 0;
+      machine.stretched = miss > 1.6 && !this.game.plan ? machine.stretched + dt : 0;
       if (authority && machine.stretched > 1.2) {
         machine.stretched = 0;
         this.game.notify('Hortum yetişmedi, başlık askıya döndü.');

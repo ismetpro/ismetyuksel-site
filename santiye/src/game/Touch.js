@@ -20,7 +20,7 @@ const SETS = {
   nozzle: { row: [], pad: [], act: 'Dök' },
   contractor_chair: { row: [], pad: [] },
 };
-const ACTS = { trowel: 'Harç sür', sledgehammer: 'Vur', shovel: 'Kaz', cutting_saw: 'Kes' };
+const ACTS = { hammer: 'Çak', trowel: 'Harç sür', sledgehammer: 'Vur', shovel: 'Kaz', cutting_saw: 'Kes' };
 
 export class Touch {
   /** @param {{ player: () => object, playing: () => boolean, pause: Function }} setup */
@@ -48,6 +48,7 @@ export class Touch {
     for (const name of ['touchstart', 'touchmove']) this.root.addEventListener(name, (event) => event.preventDefault(), { passive: false });
     for (const name of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(name, (event) => event.target.closest?.('.sheet') || event.preventDefault());
     find('t-menu').addEventListener('pointerup', pause);
+    find('plan').addEventListener('pointerup', () => this.playing() && this.player().equipNext());
     find('hotbar').addEventListener('pointerup', (event) => {
       const index = [...find('hotbar').children].indexOf(event.target.closest('.slot'));
       if (index >= 0 && this.playing()) this.player().selectSlot((index + 1) % 10);

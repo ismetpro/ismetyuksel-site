@@ -2,15 +2,16 @@
 import * as THREE from 'three';
 import { AssetRegistry, HOTBAR } from '../assets/AssetRegistry.js';
 import { ROLE_PRESETS } from '../assets/WorkerCharacter.js';
+import { BUILDINGS, GROUPS, buildStages, buildingOf, describe, drawBuilding } from './Buildings.js';
 import { isTouch } from './Touch.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS_KEY = 'santiye-ayarlar';
-const LABELS = { steel_ibeam: 'I profil çelik', rebar: 'Nervürlü demir', cut_piece: 'Kesik parça' };
+const LABELS = { steel_ibeam: 'I profil çelik', rebar: 'Nervürlü demir', cut_piece: 'Kesik parça', hammer: 'Çekiç' };
 
 export class UI {
   constructor() {
-    this.settings = { name: '', role: 'amele', mode: 'sandbox', quality: isTouch() ? 'phone' : 'high', sensitivity: 1, volume: 0.7 };
+    this.settings = { name: '', role: 'amele', mode: 'sandbox', building: 1, quality: isTouch() ? 'phone' : 'high', sensitivity: 1, volume: 0.7 };
     try {
       Object.assign(this.settings, JSON.parse(localStorage.getItem(SETTINGS_KEY)));
     } catch {
@@ -39,8 +40,10 @@ export class UI {
         this.settings.mode = input.value;
         this.save();
         this.onMode(input.value);
+        this.showPicker();
       });
     }
+    this.buildPicker();
     $('quality').value = this.settings.quality;
     $('sensitivity').value = this.settings.sensitivity;
     $('volume').value = this.settings.volume;
@@ -55,7 +58,7 @@ export class UI {
       if (!this.settings.name) return this.menuError('Önce adını yaz.');
       if (kind === 'join' && code.length !== 4) return this.menuError('Oda kodu dört harftir.');
       this.menuError('');
-      return this.onStart(kind, { code, mode: this.settings.mode, resume: $('continue').checked && !$('continue-row').hidden });
+      return this.onStart(kind, { code, mode: this.settings.mode, building: this.settings.building, resume: $('continue').checked && !$('continue-row').hidden });
     });
     // Kod kutusunda Enter, odaya katılır.
     $('code').addEventListener('keydown', (event) => {
@@ -68,6 +71,48 @@ export class UI {
     $('resume').addEventListener('click', () => this.onResume());
     $('quit').addEventListener('click', () => this.onQuit());
     $('back').addEventListener('click', () => location.reload());
+  }
+
+  /** Klasik modun bina seçimi: büyüklük, sıra ve çizim. */
+  buildPicker() {
+    const size = BUILDINGS.length / GROUPS.length;
+    $('groups').replaceChildren(...GROUPS.map((name, i) => {
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
+      button.addEventListener('click', () => this.pick(Math.round(size * (i + 0.5))));
+      return button;
+    }));
+    $('building').max = $('building-range').max = BUILDINGS.length;
+    $('building-range').addEventListener('input', (event) => this.pick(event.target.value));
+    $('building').addEventListener('change', (event) => this.pick(event.target.value));
+    $('building').addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault(); // Enter binayı seçer, oyunu başlatmaz
+      this.pick(event.target.value);
+    });
+    $('previous').addEventListener('click', () => this.pick(this.settings.building - 1));
+    $('next').addEventListener('click', () => this.pick(this.settings.building + 1));
+    $('random').addEventListener('click', () => this.pick(1 + Math.floor(Math.random() * BUILDINGS.length)));
+    this.pick(this.settings.building, false);
+    this.showPicker();
+  }
+
+  showPicker() {
+    $('picker').hidden = this.settings.mode !== 'classic';
+  }
+
+  pick(id, byHand = true) {
+    const building = buildingOf(id);
+    this.settings.building = building.id;
+    $('building').value = $('building-range').value = building.id;
+    $('building-name').textContent = building.name;
+    const stages = buildStages(building);
+    $('building-info').textContent = `${describe(building)} · ${stages.length} aşama, ${stages.reduce((sum, { slots }) => sum + slots.length, 0)} iş`;
+    [...$('groups').children].forEach((button, i) => button.classList.toggle('on', i === building.group));
+    drawBuilding($('building-view'), building);
+    if (!byHand) return;
+    // Yeni bina seçen, kayıtlı şantiyeyi değil onu istiyordur.
+    $('continue').checked = false;
+    this.save();
   }
 
   change(key, value) {
@@ -84,8 +129,11 @@ export class UI {
     $('menu-error').textContent = text;
   }
 
-  offerSave(available) {
-    $('continue-row').hidden = !available;
+  /** @param {string|null} title kayıtlı şantiyenin adı; kayıt yoksa null */
+  offerSave(title) {
+    $('continue-row').hidden = title === null;
+    $('continue').checked = true;
+    $('continue-text').textContent = title ? `Kayıtlı şantiyeden devam et (${title})` : 'Kayıtlı şantiyeden devam et';
   }
 
   show(...ids) {
@@ -161,7 +209,10 @@ export class UI {
     this.text('label', player.place ? '' : LABELS[held] ?? entry.label);
     this.text('gauge', gauge);
     $('gauge').hidden = !gauge;
-    const plan = player.game.plan?.text() ?? '';
+    const { plan: blueprint } = player.game;
+    const need = blueprint?.need();
+    const idle = need && need !== (player.place ? 'concrete' : held);
+    const plan = blueprint ? blueprint.text() + (idle ? (isTouch() ? ' · dokun: eline al' : ' · X: eline al') : '') : '';
     this.text('plan', plan);
     $('plan').hidden = !plan;
     $('cross').hidden = player.thirdPerson;

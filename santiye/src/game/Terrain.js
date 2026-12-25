@@ -71,6 +71,19 @@ export class Terrain {
     return volume;
   }
 
+  /** Dik kenarlı çukur: noktanın çevresindeki kareyi verilen derinliğe indirir. */
+  sink(x, z, half, depth) {
+    for (let iz = Math.ceil((z - half + DEPTH / 2) / DZ); iz <= (z + half + DEPTH / 2) / DZ; iz++) {
+      for (let ix = Math.ceil((x - half + WIDTH / 2) / DX); ix <= (x + half + WIDTH / 2) / DX; ix++) {
+        const i = Terrain.index(ix, iz);
+        if (!(this.heights[i] > -depth)) continue;
+        this.heights[i] = -depth;
+        this.changed.add(i);
+        this.stale = true;
+      }
+    }
+  }
+
   /** Ağa gönderilecek değişiklikler: [sıra, yükseklik, sıra, yükseklik, ...] */
   takeChanges() {
     const list = [];

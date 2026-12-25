@@ -22,7 +22,7 @@ button.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5p
 button.main{background:var(--safety);color:var(--ink)}
 button:hover{filter:brightness(1.08)}
 :focus-visible{outline:3px solid #2f6fd0;outline-offset:2px}
-input[type=text],select{width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:6px;background:#fff}
+input[type=text],input[type=number],select{width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:6px;background:#fff}
 .sheet{position:fixed;inset:0;display:grid;place-items:center;padding:20px;overflow:auto;background:rgba(30,38,46,.35)}
 .card{width:min(520px,100%);background:var(--paper);border-radius:10px;padding:26px 28px;box-shadow:0 18px 60px rgba(0,0,0,.35)}
 .card h1{margin:0;font-size:34px;letter-spacing:-.02em;line-height:1.1}
@@ -47,6 +47,17 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
 #modes input{position:absolute;opacity:0}
 #modes label:has(:checked){box-shadow:inset 0 0 0 2.5px var(--ink)}
 #modes label:has(:focus-visible){outline:3px solid #2f6fd0}
+#picker{background:#fff;border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--line);padding:12px;margin:0 0 16px}
+#picker[hidden]{display:none}
+#building-view{position:static;display:block;width:100%;height:auto;aspect-ratio:2.3;background:#dfe9ef;border-radius:5px}
+#building-title{display:flex;align-items:center;gap:8px;margin:10px 0 2px}
+#building-title strong{flex:1;font-size:17px}
+#building-title input{width:74px;margin:0;text-align:center;font-weight:700}
+#picker button{flex:none;padding:9px 13px;font-size:14px;background:var(--paper);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+#building-info{margin:0 0 6px!important;font-size:13px}
+#groups{display:flex;gap:6px}
+#groups button{flex:1;padding:8px 4px}
+#groups button.on{background:var(--ink);color:#fff}
 #roles label{margin:0;font-weight:500;font-size:13px;padding:8px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--line);display:flex;gap:7px;align-items:center;cursor:pointer;background:#fff}
 #roles input{position:absolute;opacity:0}
 #roles label:has(:checked){box-shadow:inset 0 0 0 2.5px var(--ink)}
@@ -85,7 +96,7 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
 .touch .key-help,.touch #keys{display:none}
 .touch .sheet{z-index:5;touch-action:pan-y;place-items:start center;padding:14px var(--r) 24px var(--l)}
 .touch .card{margin:auto;padding:20px 22px}
-.touch input[type=text],.touch select{font-size:16px;-webkit-user-select:text;user-select:text}
+.touch input[type=text],.touch input[type=number],.touch select{font-size:16px;-webkit-user-select:text;user-select:text}
 .touch input[type=range]{height:34px}
 .touch #hud:not([hidden])~#t-menu{display:block}
 #touch button,#t-menu{position:absolute;padding:0;background:rgba(24,25,27,.62);color:#fff;border-radius:14px;font-size:13px;line-height:1.15;touch-action:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28);-webkit-user-select:none;user-select:none}
@@ -117,6 +128,7 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
 .touch #label{font-size:13px}
 .touch #hud .left{top:calc(var(--t) + 52px);left:var(--l)}
 .touch #room,.touch #plan{font-size:12px;padding:5px 9px}
+.touch #plan{pointer-events:auto;touch-action:none;max-width:46vw}
 .touch #room strong{font-size:15px}
 .touch #gauge{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top:var(--t);white-space:nowrap}
 .touch #toasts{top:24%}
@@ -155,10 +167,18 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
     <p>Arsa hazır, malzeme geldi. Tek başına ya da arkadaşlarınla aynı evi inşa et.</p>
     <p id="touch-note">Telefonu yan tut: solda yürü, sağda bak, düğmelerle inşa et.</p>
     <label>Adın<input type="text" id="name" maxlength="16" autocomplete="off" required></label>
-    <fieldset id="modes"><legend>Mod (odaya katılırken kuranınki geçerli)</legend><label><input type="radio" name="mode" value="sandbox">Sandbox<small>Serbest inşaat, kural yok</small></label><label><input type="radio" name="mode" value="classic">Klasik<small>Şemaya göre ev yap, malzeme yerine oturur</small></label></fieldset>
+    <fieldset id="modes"><legend>Mod (odaya katılırken kuranınki geçerli)</legend><label><input type="radio" name="mode" value="sandbox">Sandbox<small>Serbest inşaat, kural yok</small></label><label><input type="radio" name="mode" value="classic">Klasik<small>550 binadan birini şemasına göre yap</small></label></fieldset>
+    <div id="picker" hidden>
+      <canvas id="building-view" width="920" height="400" aria-hidden="true"></canvas>
+      <div id="building-title"><strong id="building-name"></strong><button type="button" id="previous" aria-label="Önceki bina">◀</button><input type="number" id="building" min="1" inputmode="numeric" aria-label="Bina numarası, 550 bina"><button type="button" id="next" aria-label="Sonraki bina">▶</button></div>
+      <p id="building-info"></p>
+      <input type="range" id="building-range" min="1" step="1" aria-label="Bina, küçükten büyüğe">
+      <div id="groups"></div>
+      <button type="button" id="random" style="width:100%;margin-top:8px">Rastgele bina (550 bina)</button>
+    </div>
     <fieldset id="roles"><legend style="font-weight:600;font-size:14px;padding:0 0 6px">Rolün (yalnızca görünüşü değiştirir)</legend></fieldset>
     <label>Görüntü<select id="quality"><option value="ultra">Çok yüksek (güçlü ekran kartı)</option><option value="high">Yüksek</option><option value="medium">Orta</option><option value="low">Düşük</option><option value="phone">Telefon (hızlı)</option></select></label>
-    <label class="check" id="continue-row" hidden><input type="checkbox" id="continue" checked>Kayıtlı şantiyeden devam et</label>
+    <label class="check" id="continue-row" hidden><input type="checkbox" id="continue" checked><span id="continue-text">Kayıtlı şantiyeden devam et</span></label>
     <div class="row"><button class="main" type="submit" value="solo">Tek başına oyna</button><button type="submit" value="host">Oda kur</button></div>
     <div class="row"><input type="text" id="code" maxlength="4" placeholder="KOD" aria-label="Oda kodu" autocomplete="off"><button class="ghost" type="submit" value="join">Odaya katıl</button></div>
     <div class="error" id="menu-error" role="alert"></div>
@@ -177,16 +197,16 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
       <dt>Büyük düğme</dt><dd>koy ya da aleti kullan · harçta basılı tutup sürükle</dd>
       <dt>Üst sıra</dt><dd>malzeme ve alet seç (çelik bara yeniden dokun: I profil / demir)</dd>
       <dt>Al</dt><dd>baktığın malzemeyi geri al</dd>
-      <dt>Klasik mod</dt><dd>sıradaki malzemeyi seç, mavi yere bak, koy; basılı tutup gezdirince sırayla dizilir</dd>
+      <dt>Klasik mod</dt><dd>sol üstteki yazıya dokun: sıradaki alet eline gelir · işaretli yere bak, büyük düğmeyi basılı tutup gezdir · iş bitince alet kendi değişir</dd>
       <dt>Merdiven</dt><dd>duvara bakıp kur · üstüne yürü: çık · geri: in</dd>
       <dt>Bordex</dt><dd>duvara harç sür, levhayı duvara tut; kendisi hizalanır ve yapışır</dd>
     </dl>
     <dl class="help key-help">
       <dt>W A S D</dt><dd>yürü · Shift: koş · Boşluk: zıpla</dd>
-      <dt>1 – 0</dt><dd>malzeme ve alet seç (4'e yeniden bas: I profil / nervürlü demir)</dd>
+      <dt>1 – 0</dt><dd>malzeme ve alet seç (4'e yeniden bas: I profil / nervürlü demir, 3'e: balyoz / çekiç)</dd>
       <dt>Sol tık</dt><dd>koy ya da aleti kullan · malayla basılı tut: harcı boydan boya sür</dd>
       <dt>Bordex</dt><dd>duvara harç sür, levhayı duvara tut; kendisi hizalanır ve yapışır</dd>
-      <dt>Klasik mod</dt><dd>sıradaki malzemeyi seç, mavi yere bak, sol tık; basılı tutup gezdirince sırayla dizilir</dd>
+      <dt>Klasik mod</dt><dd>X: sıradaki alet eline gelir · işaretli yere bak, sol tıkı basılı tutup gezdir · iş bitince alet kendi değişir</dd>
       <dt>Merdiven (0)</dt><dd>duvara bakıp kur · W: çık · S: in · Boşluk: atla</dd>
       <dt>Sağ tık</dt><dd>koyduğun malzemeyi geri al</dd>
       <dt>Tekerlek, R, T</dt><dd>serbest çevir (Shift: 1°), 90° çevir, yatır/dik · F+tekerlek: eğ</dd>

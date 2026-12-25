@@ -3,7 +3,7 @@
  * (PeerJS) yalnızca tanıştırır, oyun verisi oradan geçmez. Arayüzü Net ile aynıdır.
  */
 const MEET = 'wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4';
-const PREFIX = 'santiye2-';
+const PREFIX = 'santiye3-';
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 const MAX_PLAYERS = 8;
 /** Uzun mesajlar (katılırken bütün saha) bu boyda parçalanır. */
