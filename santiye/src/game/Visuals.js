@@ -61,6 +61,18 @@ export function createSky(haze, sunDirection, clouds) {
   return sky;
 }
 
+/** Gökyüzü bir kez küp dokuya çizilir: bulutlar her karede yeniden hesaplanmaz (telefon). */
+export function bakeSky(renderer, haze, sunDirection) {
+  const scene = new THREE.Scene();
+  const sky = createSky(haze, sunDirection, true);
+  scene.add(sky);
+  const target = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType });
+  new THREE.CubeCamera(0.1, 400, target).update(renderer, scene);
+  sky.geometry.dispose();
+  sky.material.dispose();
+  return target.texture;
+}
+
 /** Gökyüzü ve zeminden çevre haritası: metal, cam ve boya gerçek gökyüzünü yansıtır. */
 export function createEnvironment(renderer, haze, sunDirection) {
   const scene = new THREE.Scene();
@@ -384,9 +396,9 @@ export class Finish {
 export const detail = { rich: true };
 
 export const groundMaterials = () => {
-  if (!detail.rich) return getMaterial('soil');
-  enrichGround(getMaterial('grass'), false);
   const soil = getMaterial('soil').clone();
   soil.bumpScale = 1.3; // güçlü kabartma yatık bakışta çizgi çizgi görünüyordu
+  if (!detail.rich) return soil;
+  enrichGround(getMaterial('grass'), false);
   return enrichGround(soil, true);
 };

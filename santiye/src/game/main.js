@@ -1,7 +1,7 @@
 /** Oyunun girişi: menü, sahne, döngü, oda mesajları ve kayıt. */
 import * as THREE from 'three';
 import { AssetRegistry } from '../assets/AssetRegistry.js';
-import { setTextureAnisotropy } from '../assets/ProceduralTextures.js';
+import { setTextureAnisotropy, setTextureScale } from '../assets/ProceduralTextures.js';
 import { ROLE_PRESETS } from '../assets/WorkerCharacter.js';
 import { Avatar, cleanState } from './Avatar.js';
 import { Machines } from './Machines.js';
@@ -9,8 +9,9 @@ import { Net } from './Net.js';
 import { PeerNet } from './PeerNet.js';
 import { Player } from './Player.js';
 import { Sound } from './Sound.js';
+import { Touch, isTouch } from './Touch.js';
 import { UI } from './UI.js';
-import { Finish, advance, detail, createEnvironment, createSky, plantGrass } from './Visuals.js';
+import { Finish, advance, bakeSky, detail, createEnvironment, createSky, plantGrass } from './Visuals.js';
 import { GameWorld } from './World.js';
 
 const SAVE_KEY = 'santiye-kayit';
@@ -21,6 +22,8 @@ const QUALITY = {
   high: { ratio: 2, shadow: 2048, clouds: true, grass: 13000 },
   medium: { ratio: 1.25, shadow: 1024, clouds: true, grass: 5000 },
   low: { ratio: 0.8, shadow: 0, clouds: false, grass: 0, plain: true },
+  /** Telefon: hazır gökyüzü, yarı boy doku, dar gölge alanı. */
+  phone: { ratio: 1.5, shadow: 1024, grass: 1600, plain: true, baked: true, textures: 0.5, reach: 15, shadowEvery: 3 },
 };
 const LOWEST_RATIO = 0.65;
 const canvas = document.getElementById('view');
@@ -33,20 +36,22 @@ let session = null;
 /* ========================================================================== */
 
 function createStage(quality) {
-  const { ratio, shadow, clouds, grass, finish, plain } = QUALITY[quality] ?? QUALITY.high;
+  const { ratio, shadow, clouds, grass, finish, plain, baked, textures = 1, reach = 24, shadowEvery = 2 } = QUALITY[quality] ?? QUALITY.high;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = shadow > 0;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
-  setTextureAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  setTextureScale(textures);
+  setTextureAnisotropy(Math.min(baked ? 4 : 8, renderer.capabilities.getMaxAnisotropy()));
 
   const scene = new THREE.Scene();
   const haze = new THREE.Color(0xbfd6e6);
   scene.fog = new THREE.Fog(haze, 48, 175);
   const sunDirection = new THREE.Vector3(0.5, 0.78, -0.42).normalize();
-  const sky = createSky(haze, sunDirection, clouds);
+  const sky = baked ? new THREE.Object3D() : createSky(haze, sunDirection, clouds);
+  if (baked) scene.background = bakeSky(renderer, haze, sunDirection);
   // Gökyüzü ışığı çevre haritasından gelir; yarım küre ışığı yalnızca gölgeleri doldurur.
   detail.rich = !plain;
   if (!plain) scene.environment = createEnvironment(renderer, haze, sunDirection);
@@ -55,7 +60,7 @@ function createStage(quality) {
   const sun = new THREE.DirectionalLight(0xffecd0, 3.5);
   sun.castShadow = shadow > 0;
   sun.shadow.mapSize.set(shadow || 1, shadow || 1);
-  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 110 });
+  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 110 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.035;
   scene.add(sun, sun.target);
@@ -93,7 +98,7 @@ function createStage(quality) {
         resize();
       }
     }
-    renderer.shadowMap.needsUpdate = renderer.info.render.frame % 2 === 0;
+    renderer.shadowMap.needsUpdate = renderer.info.render.frame % shadowEvery === 0;
     if (polish) polish.render(scene, camera);
     else renderer.render(scene, camera);
   };
@@ -122,12 +127,11 @@ class Session {
     this.saveWait = 30;
   }
 
-  createWorld(blobMode) {
+  createWorld() {
     this.game = new GameWorld({
       RAPIER: this.RAPIER,
       scene: this.stage.scene,
       authority: this.authority,
-      blobMode,
       sound,
       notify: (text) => this.notify(text),
       broadcast: (event) => this.net?.send({ k: 'ev', e: event }),
@@ -288,6 +292,7 @@ class Session {
     if (!draw) return;
     this.hear();
     ui.update(this.player, this.gauge());
+    touch?.update(this.player);
     this.stage.follow(this.stage.camera.position);
     this.stage.draw(dt);
   }
@@ -320,7 +325,7 @@ class Session {
     if (machine.type === 'concrete_mixer') {
       const pump = this.game.machines.find('concrete_pump');
       const near = this.game.machines.hopperUnder(machine.asset.userData.anchors.concrete_spawn_point.getWorldPosition(new THREE.Vector3()));
-      if (near) return `${machine.pouring ? 'Pompa doluyor' : 'Oluk haznenin üstünde, Q ile doldur'} ${percent(pump.hopper)}`;
+      if (near) return `${machine.pouring ? 'Pompa doluyor' : `Oluk haznenin üstünde, ${touch ? 'Beton düğmesiyle' : 'Q ile'} doldur`} ${percent(pump.hopper)}`;
       return machine.pouring ? 'Beton akıyor' : 'Kazan karışıyor';
     }
     const names = { soil: 'toprak', concrete: 'beton', mortar: 'harç' };
@@ -402,14 +407,14 @@ async function start(kind, { code, resume }) {
         net.send({ k: 'hello', name: ui.settings.name, role: ui.settings.role });
       });
       net.onClose = finish;
-      session.createWorld(welcome.state.blobMode);
+      session.createWorld();
       welcome.people.forEach(({ id, name, role }) => id !== session.id && session.addAvatar(id, { name, role }));
       session.createPlayer();
       session.game.restore(welcome.state);
     } else {
       if (net) net.onMessage = (from, message) => session.receive(from, message);
       ui.progress(0.8);
-      session.createWorld(ui.settings.mode === 'blobs');
+      session.createWorld();
       const saved = resume ? readSave() : null;
       if (saved) session.game.restore(saved);
       session.createPlayer();
@@ -418,7 +423,6 @@ async function start(kind, { code, resume }) {
     session.game.queue.clear();
     plantGrass(session.game, stage.grass);
     session.open();
-    ui.setLiveMode(session.game.blobMode, session.authority);
     ui.progress(0.95);
     stage.resize();
     stage.renderer.compile(stage.scene, stage.camera);
@@ -473,19 +477,32 @@ function finish(text) {
 /* ========================================================================== */
 
 let playing = false;
+const touch = isTouch() ? new Touch({ player: () => session?.player, playing: () => playing && Boolean(session), pause: () => setPlaying(false) }) : null;
+
+/** Telefonda tam ekran ve yan duruş; desteklemeyen tarayıcı (iPhone Safari) olduğu gibi devam eder. */
+function fillScreen() {
+  const page = document.documentElement;
+  if (document.fullscreenElement || !page.requestFullscreen) return;
+  page.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+}
+
 let dragging = false;
 
 function setPlaying(value) {
   if (!session?.ready) return;
   playing = value;
   if (value) document.getElementById('pause-title').textContent = 'Mola';
-  if (!value) session.player.releaseAll();
+  if (!value) {
+    touch?.releaseAll();
+    session.player.releaseAll();
+  }
   ui.show(...(value ? ['hud'] : ['hud', 'pause']));
 }
 
 ui.onStart = start;
 ui.onResume = () => {
   setPlaying(true);
+  if (touch) return void fillScreen();
   canvas.focus();
   // Fare kilidi verilmezse (gömülü tarayıcı) sürükleyerek bakılır.
   Promise.resolve(canvas.requestPointerLock?.()).catch(() => {});
@@ -497,9 +514,6 @@ ui.onQuit = () => {
 };
 ui.onSetting = (key, value) => {
   if (key === 'volume') sound.setVolume(value);
-};
-ui.onMode = (blobs) => {
-  if (session?.authority) session.game.emit({ e: 'mode', blobs });
 };
 
 document.addEventListener('pointerlockchange', () => {
@@ -541,6 +555,12 @@ addEventListener('keydown', (event) => {
 addEventListener('keyup', (event) => session?.player?.keyUp(event.code));
 addEventListener('blur', () => session?.player?.releaseAll());
 addEventListener('pagehide', () => session?.save());
+// Telefonda uygulama değişince pagehide gelmeyebilir.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  session?.save();
+  if (touch && playing) setPlaying(false);
+});
 
 ui.offerSave(readSave() !== null);
 if (new URLSearchParams(location.search).has('debug')) window.debugSession = () => session;

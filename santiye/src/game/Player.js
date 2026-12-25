@@ -73,6 +73,8 @@ export class Player {
     this.lookYaw = 0;
     this.keys = new Set();
     this.mouseDown = false;
+    /** Dokunmatik çubuk: x sağa, y ileri (-1..1). */
+    this.stick = { x: 0, y: 0, run: false };
     this.slot = 1;
     this.variant = 0;
     this.carry = null;
@@ -220,6 +222,7 @@ export class Player {
 
   releaseAll() {
     this.keys.clear();
+    Object.assign(this.stick, { x: 0, y: 0, run: false });
     this.mouseDown = false;
   }
 
@@ -229,8 +232,8 @@ export class Player {
   /** Oyun dünyasına giden tuş durumu (Machines.cleanInput ile aynı alanlar). */
   readInput() {
     return {
-      f: this.pair('KeyW', 'KeyS'),
-      s: this.pair('KeyA', 'KeyD'),
+      f: clamp(this.pair('KeyW', 'KeyS') + this.stick.y, -1, 1),
+      s: clamp(this.pair('KeyA', 'KeyD') - this.stick.x, -1, 1),
       brake: this.down('Space'),
       use: this.mouseDown ? 1 : 0,
       a: this.pair('ArrowLeft', 'ArrowRight'),
@@ -655,9 +658,9 @@ export class Player {
 
   walk(dt) {
     const { concrete, RAPIER } = this.game;
-    const wish = V(this.pair('KeyD', 'KeyA'), 0, this.pair('KeyS', 'KeyW'));
-    if (wish.lengthSq() > 0) wish.normalize().applyAxisAngle(UP, this.yaw);
-    const pace = this.down('ShiftLeft', 'ShiftRight') && this.place === null ? RUN : WALK;
+    const wish = V(this.pair('KeyD', 'KeyA') + this.stick.x, 0, this.pair('KeyS', 'KeyW') - this.stick.y);
+    if (wish.lengthSq() > 0) wish.clampLength(0, 1).applyAxisAngle(UP, this.yaw);
+    const pace = (this.down('ShiftLeft', 'ShiftRight') || this.stick.run) && this.place === null ? RUN : WALK;
     this.airTime = this.grounded ? 0 : this.airTime + dt;
     this.jumpWait = this.down('Space') && !this.jumpHeld ? JUMP_GRACE : this.jumpWait - dt;
     this.jumpHeld = Boolean(this.down('Space'));
@@ -727,7 +730,8 @@ export class Player {
   moveCamera(alpha) {
     const { camera, place } = this;
     // Koşarken görüş açısı hafifçe açılır.
-    const wide = 72 + (place ? 0 : clamp((this.speed - WALK) / (RUN - WALK), 0, 1) * 6);
+    // Dik tutulan telefonda yanlar kesilir; açı büyür.
+    const wide = (camera.aspect < 1 ? 84 : 72) + (place ? 0 : clamp((this.speed - WALK) / (RUN - WALK), 0, 1) * 6);
     if (Math.abs(camera.fov - wide) > 0.05) {
       camera.fov += (wide - camera.fov) * 0.12;
       camera.updateProjectionMatrix();

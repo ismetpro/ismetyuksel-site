@@ -828,6 +828,12 @@ export const TEXTURE_NAMES = Object.freeze(Object.keys(TEXTURE_RECIPES));
 
 const textureCache = new Map();
 let textureAnisotropy = 8;
+let textureScale = 1;
+
+/** Telefonda dokular yarı boyda üretilir: açılış hızlanır, bellek dörtte bire iner. İlk dokudan önce çağrılır. */
+export function setTextureScale(value) {
+  textureScale = value;
+}
 
 function wrapCanvas(canvas, name, isColor) {
   const texture = new THREE.CanvasTexture(canvas);
@@ -851,7 +857,7 @@ export function getTextureSet(name) {
   if (!recipe) {
     throw new Error(`ProceduralTextures: "${name}" adlı doku yok. Geçerli adlar: ${TEXTURE_NAMES.join(', ')}`);
   }
-  const { colorCanvas, packedCanvas } = recipe.build(recipe.size);
+  const { colorCanvas, packedCanvas } = recipe.build(Math.max(256, recipe.size * textureScale));
   const map = wrapCanvas(colorCanvas, `${name}_color`, true);
   const packed = wrapCanvas(packedCanvas, `${name}_packed`, false);
   const set = Object.freeze({

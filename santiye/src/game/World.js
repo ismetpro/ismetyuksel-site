@@ -104,10 +104,10 @@ function cleanOptions(type, options) {
 
 export class GameWorld {
   /**
-   * @param {{ RAPIER, scene, authority: boolean, blobMode: boolean, broadcast: Function, sound: object, notify: Function }} setup
+   * @param {{ RAPIER, scene, authority: boolean, broadcast: Function, sound: object, notify: Function }} setup
    */
-  constructor({ RAPIER, scene, authority, blobMode = false, broadcast = () => {}, sound, notify = () => {} }) {
-    Object.assign(this, { RAPIER, scene, authority, blobMode, broadcast, sound, notify });
+  constructor({ RAPIER, scene, authority, broadcast = () => {}, sound, notify = () => {} }) {
+    Object.assign(this, { RAPIER, scene, authority, broadcast, sound, notify });
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = 1 / 60;
     this.queue = new RAPIER.EventQueue(true);
@@ -322,14 +322,8 @@ export class GameWorld {
     if (!this.authority) this.terrain.setHeights(list);
   }
 
-  on_concrete({ cells, blobs }) {
-    if (this.authority) return;
-    if (cells) this.concrete.setCells(cells);
-    if (blobs) this.concrete.setBlobs(blobs);
-  }
-
-  on_mode({ blobs }) {
-    this.blobMode = Boolean(blobs);
+  on_concrete({ cells }) {
+    if (!this.authority && cells) this.concrete.setCells(cells);
   }
 
   on_seat(event) {
@@ -691,7 +685,6 @@ export class GameWorld {
       this.calm();
       this.scanBonds(dt);
       this.structures.update(dt);
-      this.concrete.updateBlobs(dt);
     } else this.queue.clear();
     this.terrain.update(dt);
     this.concrete.update(dt, this.authority);
@@ -712,7 +705,6 @@ export class GameWorld {
   /** Yalnızca görsel işler; her karede bir kez. */
   animate(dt) {
     for (const object of this.objects.values()) if (object.goal) this.approach(object, dt);
-    if (!this.authority) this.concrete.updateBlobs(dt);
     this.machines.animate(dt);
     for (const item of [...this.debris]) {
       item.age += dt;
@@ -801,8 +793,7 @@ export class GameWorld {
     const list = this.terrain.takeChanges();
     if (list.length) this.broadcast({ e: 'terrain', list });
     const cells = this.concrete.takeCells();
-    const blobs = this.concrete.takeBlobs();
-    if (cells.length || blobs.length) this.broadcast({ e: 'concrete', cells, blobs });
+    if (cells.length) this.broadcast({ e: 'concrete', cells });
   }
 
   /** Yeni gelen oyuncuya ve kayda yazılan tam durum. */
@@ -820,7 +811,6 @@ export class GameWorld {
     for (const object of this.objects.values()) for (const [at, side, level] of object.cracks ?? []) cracks.push({ e: 'crack', id: object.id, at, side, level });
     return {
       version: 1,
-      blobMode: this.blobMode,
       nextId: this.nextId,
       spawns,
       patches,
@@ -829,7 +819,7 @@ export class GameWorld {
       native,
       terrain: this.terrain.allChanges(),
       cells: this.concrete.takeCells(true),
-      blobs: this.concrete.takeBlobs(true),
+      blobs: [], // eski sürümle katılan oyuncu bu alanı bekler
       machines: this.machines.writeState(true),
       seats: this.machines.seats(),
     };
@@ -842,7 +832,6 @@ export class GameWorld {
     this.terrain.setHeights(state.terrain);
     this.terrain.rebuild();
     this.concrete.setCells(state.cells);
-    this.concrete.setBlobs(state.blobs);
     state.spawns.forEach((event) => this.on_spawn(event));
     state.patches.forEach((event) => this.on_patch(event));
     for (const event of state.cracks ?? []) {

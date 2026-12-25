@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Tarayıcıda çalışan inşaat oyunu: tek başına ya da arkadaşlarınla ev yap.">
 <meta name="copyright" content="© İsmet Yüksel. Tüm hakları saklıdır.">
 <title>Şantiye</title>
@@ -66,9 +66,53 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
 .help{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 16px;font-size:14px}
 .help dt{font-weight:700}.help dd{margin:0}
 .home{display:inline-block;color:var(--mute);font-size:14px;text-underline-offset:4px}
-#touch-note{display:none;color:#a62318;font-weight:600}
-@media(hover:none) and (pointer:coarse){#touch-note{display:block}}
+#touch-note{display:none}
 @media(max-width:760px){.slot{width:8.6vw;height:8.6vw;min-width:30px;min-height:30px}.two{grid-template-columns:1fr}#roles{grid-template-columns:1fr 1fr}#keys{display:none}}
+.touch-help,#t-menu{display:none}
+#touch{position:fixed;inset:0;touch-action:none}
+.touch{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;--l:max(12px,env(safe-area-inset-left));--r:max(12px,env(safe-area-inset-right));--b:max(12px,env(safe-area-inset-bottom));--t:max(6px,env(safe-area-inset-top))}
+.touch #touch-note{display:block}
+.touch .touch-help{display:grid}
+.touch .key-help,.touch #keys{display:none}
+.touch .sheet{z-index:5;touch-action:pan-y;place-items:start center;padding:14px var(--r) 24px var(--l)}
+.touch .card{margin:auto;padding:20px 22px}
+.touch input[type=text],.touch select{font-size:16px;-webkit-user-select:text;user-select:text}
+.touch input[type=range]{height:34px}
+.touch #hud:not([hidden])~#t-menu{display:block}
+#touch button,#t-menu{position:absolute;padding:0;background:rgba(24,25,27,.62);color:#fff;border-radius:14px;font-size:13px;line-height:1.15;touch-action:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28);-webkit-user-select:none;user-select:none}
+#touch button:hover{filter:none}
+#touch button.on{background:var(--safety);color:var(--ink)}
+#touch #t-act{right:var(--r);bottom:var(--b);width:88px;height:88px;border-radius:50%;font-size:15px;background:rgba(244,180,26,.86);color:var(--ink)}
+#touch #t-act.on{background:#fff}
+#touch #t-jump{right:calc(var(--r) + 98px);bottom:var(--b);width:60px;height:60px;border-radius:50%}
+#touch #t-take{right:calc(var(--r) + 14px);bottom:calc(var(--b) + 98px);width:60px;height:60px;border-radius:50%}
+#touch #t-use{left:50%;bottom:calc(var(--b) + 58px);transform:translateX(-50%);min-height:44px;padding:0 18px;font-size:15px;background:rgba(244,180,26,.9);color:var(--ink);white-space:nowrap}
+#t-row{position:absolute;left:50%;bottom:var(--b);transform:translateX(-50%);display:flex;gap:5px}
+#touch #t-row button,#touch #t-pad button{position:static}
+#t-row button{min-width:50px;height:46px}
+#touch #t-row button{padding:0 7px}
+#t-pad{position:absolute;right:var(--r);bottom:var(--b);display:grid;grid-template-columns:repeat(3,62px);gap:6px}
+#t-pad.wide{grid-template-columns:repeat(4,58px)}
+#t-pad button{height:58px}
+#t-pad:not(:empty)~#t-act{display:none}
+#t-menu{right:var(--r);top:var(--t);width:44px;height:44px;font-size:20px}
+#stick{position:absolute;left:calc(var(--l) + 66px);top:calc(100% - var(--b) - 66px);width:112px;height:112px;margin:-56px;border-radius:50%;background:rgba(24,25,27,.28);box-shadow:inset 0 0 0 2px rgba(255,255,255,.3);opacity:.55;pointer-events:none}
+#stick.on{opacity:1}
+#stick i{position:absolute;left:31px;top:31px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.75)}
+#stick.run i{background:var(--safety)}
+.touch #hud{z-index:1;padding:0}
+.touch #bottom{top:var(--t);bottom:auto;gap:3px;padding:0 60px}
+.touch #hotbar{order:-1;gap:4px;max-width:100%;overflow-x:auto;pointer-events:auto;touch-action:pan-x;scrollbar-width:none;padding:3px}
+.touch .slot{width:42px;height:42px;min-width:42px;min-height:42px}
+.touch .slot b{display:none}
+.touch #label{font-size:13px}
+.touch #room{top:calc(var(--t) + 52px);left:var(--l);font-size:12px;padding:5px 9px}
+.touch #room strong{font-size:15px}
+.touch #gauge{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top:var(--t);white-space:nowrap}
+.touch #toasts{top:24%}
+.touch #prompt{font-size:14px}
+.touch #pause .row{position:sticky;bottom:-20px;margin:0 -22px -20px;padding:12px 22px 14px;background:var(--paper)}
+@media(orientation:portrait){.touch #t-row{bottom:calc(var(--b) + 178px)}.touch #touch #t-use{bottom:calc(var(--b) + 236px)}.touch #hotbar{justify-content:flex-start}.touch #t-row:empty{display:none}}
 </style>
 </head>
 <body>
@@ -84,17 +128,25 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
   <div id="bottom"><div id="hint"></div><div id="label"></div><div id="hotbar"></div></div>
 </div>
 
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <div id="t-row"></div>
+  <button type="button" id="t-use" data-key="KeyE" hidden></button>
+  <div id="t-pad"></div>
+  <button type="button" id="t-take" data-key="@take">Al</button>
+  <button type="button" id="t-jump" data-key="Space">Zıpla</button>
+  <button type="button" id="t-act" data-key="@act"></button>
+</div>
+<button type="button" id="t-menu" aria-label="Menü">☰</button>
+
 <div class="sheet" id="menu">
   <form class="card" id="menu-form">
     <h1>Şantiye</h1>
     <p>Arsa hazır, malzeme geldi. Tek başına ya da arkadaşlarınla aynı evi inşa et.</p>
-    <p id="touch-note">Bu oyun klavye ve fareyle oynanır; telefonda kumanda edilemez.</p>
+    <p id="touch-note">Telefonu yan tut: solda yürü, sağda bak, düğmelerle inşa et.</p>
     <label>Adın<input type="text" id="name" maxlength="16" autocomplete="off" required></label>
     <fieldset id="roles"><legend style="font-weight:600;font-size:14px;padding:0 0 6px">Rolün (yalnızca görünüşü değiştirir)</legend></fieldset>
-    <div class="two">
-      <label>Beton modu<select id="mode"><option value="volumetric">Hacimsel: kalıpta yükselir</option><option value="blobs">Kürecik: fiziksel topaklar</option></select></label>
-      <label>Görüntü<select id="quality"><option value="ultra">Çok yüksek (güçlü ekran kartı)</option><option value="high">Yüksek</option><option value="medium">Orta</option><option value="low">Düşük</option></select></label>
-    </div>
+    <label>Görüntü<select id="quality"><option value="ultra">Çok yüksek (güçlü ekran kartı)</option><option value="high">Yüksek</option><option value="medium">Orta</option><option value="low">Düşük</option><option value="phone">Telefon (hızlı)</option></select></label>
     <label class="check" id="continue-row" hidden><input type="checkbox" id="continue" checked>Kayıtlı şantiyeden devam et</label>
     <div class="row"><button class="main" type="submit" value="solo">Tek başına oyna</button><button type="submit" value="host">Oda kur</button></div>
     <div class="row"><input type="text" id="code" maxlength="4" placeholder="KOD" aria-label="Oda kodu" autocomplete="off"><button class="ghost" type="submit" value="join">Odaya katıl</button></div>
@@ -108,7 +160,15 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
 <div class="sheet" id="pause" hidden>
   <div class="card">
     <h2 id="pause-title">Mola</h2>
-    <dl class="help">
+    <dl class="help touch-help">
+      <dt>Sol taraf</dt><dd>parmağını sürükle: yürü · daha uzağa sürükle: koş</dd>
+      <dt>Sağ taraf</dt><dd>sürükle: etrafa bak</dd>
+      <dt>Büyük düğme</dt><dd>koy ya da aleti kullan · harçta basılı tutup sürükle</dd>
+      <dt>Üst sıra</dt><dd>malzeme ve alet seç (çelik bara yeniden dokun: I profil / demir)</dd>
+      <dt>Al</dt><dd>baktığın malzemeyi geri al</dd>
+      <dt>Bordex</dt><dd>duvara harç sür, levhayı duvara tut; kendisi hizalanır ve yapışır</dd>
+    </dl>
+    <dl class="help key-help">
       <dt>W A S D</dt><dd>yürü · Shift: koş · Boşluk: zıpla</dd>
       <dt>1 – 0</dt><dd>malzeme ve alet seç (4'e yeniden bas: I profil / nervürlü demir)</dd>
       <dt>Sol tık</dt><dd>koy ya da aleti kullan · malayla basılı tut: harcı boydan boya sür</dd>
@@ -120,10 +180,9 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
       <dt>C / H</dt><dd>kamera / tuş ipuçlarını gizle</dd>
     </dl>
     <div class="two">
-      <label>Fare hızı<input type="range" id="sensitivity" min="0.2" max="3" step="0.1"></label>
+      <label>Bakış hızı<input type="range" id="sensitivity" min="0.2" max="3" step="0.1"></label>
       <label>Ses<input type="range" id="volume" min="0" max="1" step="0.05"></label>
     </div>
-    <label id="live-mode-row">Beton modu<select id="live-mode"><option value="volumetric">Hacimsel: kalıpta yükselir</option><option value="blobs">Kürecik: fiziksel topaklar</option></select></label>
     <div class="row"><button class="main" id="resume">Devam et</button><button class="ghost" id="quit">Kaydet ve çık</button></div>
   </div>
 </div>

@@ -16,7 +16,6 @@ import {
   spinAgitator,
   spinMixerDrum,
 } from '../assets/VehiclesAndMachines.js';
-import { BLOB_VOLUME } from './Concrete.js';
 import { PLAYER_BIT, without } from './groups.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -31,7 +30,7 @@ const PARKING = [
   ['concrete_pump', 'pompa', 3.6, -1.5, 0],
   ['excavator', 'ekskavator', -3.2, 3.2, 0.3],
 ];
-const FLOW = Object.freeze({ mixer: 0.07, filling: 0.2, nozzle: 0.09, blobs: 0.013 });
+const FLOW = Object.freeze({ mixer: 0.07, filling: 0.2, nozzle: 0.09 });
 /** Hazne, görünen hacminin bu kadar katı beton basar; mikser sık sık yanaşmasın. */
 const HOPPER_LOADS = 6;
 const JOINT_SPEED = Object.freeze({ swing: 0.9, boom: 0.5, arm: 0.8, bucket: 1.4 });
@@ -61,10 +60,10 @@ export class Machines {
     // Her beton çıkışının kendi akış mesh'i var.
     this.streams = new Map();
     for (const machine of [this.find('concrete_mixer'), pump]) {
-      const visual = createConcreteAssets({ maxBlobs: 1 });
+      const visual = createConcreteAssets();
       visual.userData.parts.concrete_volume_mesh.visible = false;
       game.scene.add(visual);
-      this.streams.set(machine, { visual, carry: 0 });
+      this.streams.set(machine, { visual });
     }
   }
 
@@ -417,24 +416,11 @@ export class Machines {
     const { game } = this;
     const pump = this.find('concrete_pump');
     for (const outlet of this.outlets()) {
-      const volume = (game.blobMode && !outlet.filling ? FLOW.blobs : outlet.rate) * dt;
+      const volume = outlet.rate * dt;
       const share = volume / (pump.asset.userData.hopper.capacity * HOPPER_LOADS);
       if (outlet.machine === pump) pump.hopper = Math.max(0, pump.hopper - share);
       if (outlet.filling) {
         pump.hopper = Math.min(1, pump.hopper + share);
-        continue;
-      }
-      if (game.blobMode) {
-        const stream = this.streams.get(outlet.machine);
-        stream.carry += volume;
-        if (stream.carry > BLOB_VOLUME) {
-          stream.carry -= BLOB_VOLUME;
-          const wobble = V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.3);
-          if (!game.concrete.addBlob(outlet.origin, outlet.velocity.clone().add(wobble)) && !this.warned) {
-            this.warned = true;
-            game.notify('Kürecik sınırı doldu (500). Daha fazlası için hacimsel modu seç.');
-          }
-        }
         continue;
       }
       const hit = this.trace(outlet);

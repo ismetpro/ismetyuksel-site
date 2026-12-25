@@ -1569,7 +1569,7 @@ function createStream(material) {
    * @param {THREE.Vector3} state.origin   nozzle_emit_point konumu
    * @param {THREE.Vector3} state.velocity çıkış hızı (m/s)
    * @param {number} state.endY  akışın çarptığı yükseklik (beton yüzeyi ya da zemin)
-   * @param {number} state.time  saniye; topakların akmasını sağlar
+   * @param {number} state.time  saniye; yüzeydeki dalgaların akmasını sağlar
    * @param {number} [state.flow] 0..1 debi, 0 akışı gizler
    * @returns {THREE.Vector3|null} çarpma noktası; akış yoksa null
    */
@@ -1600,14 +1600,13 @@ function createStream(material) {
       const thinning = Math.sqrt(startSpeed / speed);
       const splash = 1 + 1.1 * Math.max(0, (s - 0.86) / 0.14) ** 2;
       const base = nozzleRadius * Math.sqrt(flow) * Math.max(0.5, thinning) * splash;
-      const birth = t - time; // malzemenin hortumdan çıktığı an; topaklar akışla taşınır
+      const birth = t - time; // malzemenin hortumdan çıktığı an; dalgalar akışla taşınır
       const roughen = Math.min(1, s * 5);
       for (let k = 0; k <= segments; k++) {
         const angle = ((k % segments) / segments) * Math.PI * 2;
         const lump =
-          Math.sin(birth * 46 + angle * 2) * 0.09 +
-          Math.sin(birth * 79 - angle * 3 + 1.7) * 0.07 +
-          Math.sin(birth * 23 + angle + 4.1) * 0.1;
+          Math.sin(birth * 17 + angle * 2) * 0.022 +
+          Math.sin(birth * 9 + angle + 4.1) * 0.028;
         const radius = base * (1 + lump * roughen);
         const c = Math.cos(angle) * radius;
         const d = Math.sin(angle) * radius;
@@ -1771,87 +1770,20 @@ function createVolume(material, { width, height, depth }) {
   return { mesh, update, state };
 }
 
-/** Yumrulu beton topağı; yarıçapı 1 olan birim geometri. */
-function buildBlobGeometry() {
-  const geometry = new THREE.IcosahedronGeometry(1, 2);
-  const position = geometry.getAttribute('position');
-  const normal = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
-  const direction = new THREE.Vector3();
-  const tangentA = new THREE.Vector3();
-  const tangentB = new THREE.Vector3();
-  const shape = (d) =>
-    d
-      .clone()
-      .normalize()
-      .multiplyScalar(
-        1 +
-          0.08 * Math.sin(d.x * 4.1 + 0.7) * Math.cos(d.y * 3.3) +
-          0.07 * Math.sin(d.z * 5.2 + d.x * 2.4) +
-          0.05 * Math.cos(d.y * 7.1 - d.z * 3.7)
-      );
-  for (let i = 0; i < position.count; i++) {
-    direction.fromBufferAttribute(position, i).normalize();
-    tangentA.set(Math.abs(direction.y) < 0.9 ? 0 : 1, Math.abs(direction.y) < 0.9 ? 1 : 0, 0).cross(direction).normalize();
-    tangentB.crossVectors(direction, tangentA);
-    const p = shape(direction);
-    const a = shape(direction.clone().addScaledVector(tangentA, 0.02)).sub(p);
-    const b = shape(direction.clone().addScaledVector(tangentB, 0.02)).sub(p);
-    const n = a.cross(b).normalize();
-    position.setXYZ(i, p.x, p.y, p.z);
-    normal.setXYZ(i, n.x, n.y, n.z);
-  }
-  geometry.setAttribute('normal', normal);
-  // Birim yarıçap kullanıldığından doku, tipik 4,5 cm yarıçapa göre ölçeklenir.
-  return applyBoxUV(geometry, getTileMeters('concrete_dry').map((v) => v / 0.045 / 2));
-}
-
-/** InstancedMesh tabanlı fiziksel beton kürecikleri. */
-function createBlobs(material, maxBlobs) {
-  const geometry = buildBlobGeometry();
-  const wetness = new THREE.InstancedBufferAttribute(new Float32Array(maxBlobs).fill(1), 1);
-  wetness.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('aWetness', wetness);
-  const mesh = new THREE.InstancedMesh(geometry, material, maxBlobs);
-  mesh.name = 'concrete_blob_mesh';
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.count = 0;
-  mesh.frustumCulled = false;
-  const matrix = new THREE.Matrix4();
-  const scale = new THREE.Vector3();
-
-  function set(index, { position, quaternion, radius, wet = 1 }) {
-    if (index < 0 || index >= maxBlobs) throw new RangeError(`Beton küreciği sınırı aşıldı: ${index} / ${maxBlobs}`);
-    mesh.setMatrixAt(index, matrix.compose(position, quaternion, scale.setScalar(radius)));
-    wetness.setX(index, Math.min(1, Math.max(0, wet)));
-    if (index >= mesh.count) mesh.count = index + 1;
-    mesh.instanceMatrix.needsUpdate = true;
-    wetness.needsUpdate = true;
-  }
-
-  return { mesh, set };
-}
-
 /**
- * Mikser ve pompanın kullandığı beton varlıkları. Tek Group iki modu da taşır.
+ * Mikser ve pompanın kullandığı beton varlıkları. Akış ve kalıp hacmi.
  *
  *   const concrete = createConcreteAssets({ formwork: { width: 2, height: 1, depth: 0.2 } });
  *   const { controls } = concrete.userData;
- *   controls.setMode('volumetric');          // ayarlardaki Mod 1 (varsayılan)
  *   controls.updateStream({ origin, velocity, endY, time, flow });
  *   controls.updateVolume({ fill, pour, mound });
  *   controls.setWetness(1 -> 0);             // katılaşma
  *
- *   controls.setMode('blobs');               // ayarlardaki Mod 2
- *   controls.setBlob(i, { position, quaternion, radius, wet });
- *   controls.setBlobCount(n);
  *
  * Group'u kalıp tabanının ortasına yerleştirin; bütün konumlar onun yerel uzayındadır.
  */
 export function createConcreteAssets({
-  mode = 'volumetric',
   formwork = { width: 1.2, height: 0.6, depth: 1.2 },
-  maxBlobs = 512,
-  blobRadius = 0.045,
 } = {}) {
   const { width, height, depth } = formwork;
   const { concreteWet, concreteCured } = MATERIAL_SPECS;
@@ -1859,22 +1791,12 @@ export function createConcreteAssets({
   streamMaterial.name = 'concrete_stream_material';
   const volumeMaterial = createWetDryMaterial('concrete', { wetness: 1 });
   volumeMaterial.name = 'concrete_volume_material';
-  const blobMaterial = createWetDryMaterial('concrete', { wetness: 1, instanced: true });
-  blobMaterial.name = 'concrete_blob_material';
 
   const group = new THREE.Group();
   const stream = createStream(streamMaterial);
   const volume = createVolume(volumeMaterial, formwork);
-  const blobs = createBlobs(blobMaterial, maxBlobs);
-  const volumetricRoot = new THREE.Group();
-  volumetricRoot.name = 'volumetric_mode';
-  volumetricRoot.add(stream.mesh, volume.mesh);
-  const blobRoot = new THREE.Group();
-  blobRoot.name = 'blob_mode';
-  blobRoot.add(blobs.mesh);
-  group.add(volumetricRoot, blobRoot);
+  group.add(stream.mesh, volume.mesh);
 
-  const blobMass = (4 / 3) * Math.PI * blobRadius ** 3 * concreteWet.density;
   finalizeAsset(group, {
     assetId: 'concrete',
     category: 'material',
@@ -1884,24 +1806,13 @@ export function createConcreteAssets({
     parts: {
       concrete_stream_mesh: stream.mesh,
       concrete_volume_mesh: volume.mesh,
-      concrete_blob_mesh: blobs.mesh,
     },
     materials: {
       concrete_stream_material: streamMaterial,
       concrete_volume_material: volumeMaterial,
-      concrete_blob_material: blobMaterial,
     },
     formwork: { width, height, depth },
-    mode,
     cureSeconds: 60,
-    // Mod 2'de her küreciğin gövdesi ve birbirine yapışma ayarları.
-    blob: {
-      radius: blobRadius,
-      maxBlobs,
-      physics: physicsFrom(concreteWet, blobMass, { linearDamping: 0.6, angularDamping: 4 }),
-      colliders: [{ ...ballCollider(blobRadius), mass: blobMass }],
-      stick: { distance: blobRadius * 2.1, breakImpulse: 1.5, maxJointsPerBlob: 4, sleepAfterSeconds: 1.5 },
-    },
   });
 
   const data = group.userData;
@@ -1921,14 +1832,6 @@ export function createConcreteAssets({
   }
 
   data.controls = {
-    setMode(next) {
-      if (next !== 'volumetric' && next !== 'blobs') {
-        throw new Error(`Beton modu "volumetric" ya da "blobs" olmalı, gelen: "${next}"`);
-      }
-      data.mode = next;
-      volumetricRoot.visible = next === 'volumetric';
-      blobRoot.visible = next === 'blobs';
-    },
     updateStream: stream.update,
     stopStream() {
       stream.mesh.visible = false;
@@ -1941,25 +1844,16 @@ export function createConcreteAssets({
     },
     setWetness(value) {
       volumeMaterial.wetness = value;
-      blobMaterial.wetness = value;
       refreshPhysics();
-    },
-    setBlob: blobs.set,
-    setBlobCount(count) {
-      blobs.mesh.count = Math.min(maxBlobs, Math.max(0, count));
     },
     dispose() {
       group.removeFromParent();
       stream.mesh.geometry.dispose();
       volume.mesh.geometry.dispose();
-      blobs.mesh.geometry.dispose();
-      blobs.mesh.dispose();
       streamMaterial.dispose();
       volumeMaterial.dispose();
-      blobMaterial.dispose();
     },
   };
-  data.controls.setMode(mode);
   refreshPhysics();
   return group;
 }

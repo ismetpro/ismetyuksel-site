@@ -1,10 +1,8 @@
 /**
- * Dökülen beton. Hacimsel mod 10 cm'lik sütunlarda akar: kalıba (tahta, bordex, duvar)
+ * Dökülen beton 10 cm'lik sütunlarda akar: kalıba (tahta, bordex, duvar)
  * çarpınca durur, içinde yükselir, kuruyunca katılaşır. Üst üste dökümler ayrı katmandır.
- * Kürecik modu gerçek küre gövdeleri kullanır; durulan kürecik yerine yapışır.
  */
 import * as THREE from 'three';
-import { createConcreteAssets } from '../assets/BuildingMaterials.js';
 import { createWetDryMaterial, getTileMeters } from '../assets/ProceduralTextures.js';
 import { CONCRETE_BIT, PLAYER_BIT, memberOf, without } from './groups.js';
 
@@ -16,9 +14,6 @@ const NZ = 260;
 const CHUNK = 20;
 const CURE_SECONDS = 40;
 const MAX_LAYERS = 8;
-const MAX_BLOBS = 500;
-const BLOB_RADIUS = 0.06;
-export const BLOB_VOLUME = (4 / 3) * Math.PI * BLOB_RADIUS ** 3;
 const OWN_GROUP = memberOf(CONCRETE_BIT);
 const PROBE_GROUP = without(CONCRETE_BIT | PLAYER_BIT);
 const NEIGHBOURS = [1, -1, NX, -NX];
@@ -43,10 +38,8 @@ class Layer {
 
 export class Concrete {
   constructor(RAPIER, world, scene) {
-    Object.assign(this, { RAPIER, world, scene, layers: [], time: 0, onCure: () => {}, meshWait: 0, solidWait: 0, blobs: [] });
+    Object.assign(this, { RAPIER, world, scene, layers: [], time: 0, onCure: () => {}, meshWait: 0, solidWait: 0 });
     this.material = createWetDryMaterial('concrete', { instanced: true });
-    this.blobAsset = createConcreteAssets({ mode: 'blobs', maxBlobs: MAX_BLOBS, blobRadius: BLOB_RADIUS });
-    scene.add(this.blobAsset);
   }
 
   cell(x, z) {
@@ -56,8 +49,6 @@ export class Concrete {
   }
 
   centre = (i) => [X0 + ((i % NX) + 0.5) * CELL, Z0 + (Math.floor(i / NX) + 0.5) * CELL];
-
-  /* ------------------------------ hacimsel mod ------------------------------ */
 
   /** Yüzeyde (x, y, z) noktasına volume m³ beton ekler. */
   pour(x, y, z, volume) {
@@ -316,60 +307,6 @@ export class Concrete {
     if (i < 0) return floor;
     for (const layer of this.layers) if (layer.touched(i) && layer.base[i] < feet + 1.7 && layer.solid[i] - layer.base[i] > 0.005) floor = Math.max(floor, layer.solid[i]);
     return floor;
-  }
-
-  /* ------------------------------ kürecik modu ------------------------------ */
-
-  /** Yer kalmadıysa false döner. */
-  addBlob(position, velocity) {
-    if (this.blobs.length >= MAX_BLOBS) return false;
-    const { RigidBodyDesc, ColliderDesc } = this.RAPIER;
-    const desc = RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z).setLinvel(velocity.x, velocity.y, velocity.z).setLinearDamping(0.6).setAngularDamping(4);
-    const body = this.world.createRigidBody(desc);
-    this.world.createCollider(ColliderDesc.ball(BLOB_RADIUS * 0.8).setDensity(2350).setFriction(1.4).setRestitution(0), body);
-    this.blobs.push({ body, rest: 0, born: this.time, moved: true });
-    return true;
-  }
-
-  updateBlobs(dt) {
-    this.blobs.forEach((blob, i) => {
-      if (blob.body?.isDynamic()) {
-        const v = blob.body.linvel();
-        blob.rest = Math.hypot(v.x, v.y, v.z) < 0.12 ? blob.rest + dt : 0;
-        // Durulan kürecik altındakilere yapışır.
-        if (blob.rest > 0.7 && this.time - blob.born > 1) blob.body.setBodyType(this.RAPIER.RigidBodyType.Fixed, false);
-        blob.moved = true;
-        this.drawBlob(i, blob.body.translation(), blob.body.rotation());
-      } else if (this.time - blob.born < CURE_SECONDS + 1 && blob.position) this.drawBlob(i, blob.position, blob.rotation);
-    });
-  }
-
-  drawBlob(i, position, rotation) {
-    const blob = this.blobs[i];
-    blob.position = new THREE.Vector3().copy(position);
-    blob.rotation = new THREE.Quaternion().copy(rotation);
-    this.blobAsset.userData.controls.setBlob(i, { position: blob.position, quaternion: blob.rotation, radius: BLOB_RADIUS * (0.95 + (i % 5) * 0.06), wet: Math.max(0, 1 - (this.time - blob.born) / CURE_SECONDS) });
-  }
-
-  /** Ağdan gelen kürecikler: [sıra, x, y, z, yaş, ...] */
-  setBlobs(list) {
-    for (let k = 0; k + 4 < list.length; k += 5) {
-      const i = list[k];
-      if (!(i >= 0 && i < MAX_BLOBS)) continue;
-      while (this.blobs.length <= i) this.blobs.push({ born: this.time });
-      this.blobs[i].born = this.time - list[k + 4];
-      this.drawBlob(i, { x: list[k + 1], y: list[k + 2], z: list[k + 3] }, { x: 0, y: 0, z: 0, w: 1 });
-    }
-  }
-
-  takeBlobs(all = false) {
-    const list = [];
-    this.blobs.forEach((blob, i) => {
-      if (!blob.position || (!all && !blob.moved)) return;
-      if (!all) blob.moved = false;
-      list.push(i, r3(blob.position.x), r3(blob.position.y), r3(blob.position.z), Math.round(Math.min(99, this.time - blob.born)));
-    });
-    return list;
   }
 
   /* ---------------------------------- ağ ----------------------------------- */

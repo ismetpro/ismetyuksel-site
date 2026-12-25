@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { AssetRegistry, HOTBAR } from '../assets/AssetRegistry.js';
 import { ROLE_PRESETS } from '../assets/WorkerCharacter.js';
+import { isTouch } from './Touch.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS_KEY = 'santiye-ayarlar';
@@ -9,12 +10,14 @@ const LABELS = { steel_ibeam: 'I profil çelik', rebar: 'Nervürlü demir', cut_
 
 export class UI {
   constructor() {
-    this.settings = { name: '', role: 'amele', mode: 'volumetric', quality: 'high', sensitivity: 1, volume: 0.7 };
+    this.settings = { name: '', role: 'amele', quality: isTouch() ? 'phone' : 'high', sensitivity: 1, volume: 0.7 };
     try {
       Object.assign(this.settings, JSON.parse(localStorage.getItem(SETTINGS_KEY)));
     } catch {
       localStorage.removeItem(SETTINGS_KEY);
     }
+    // Telefon ayarı çıkmadan önce kaydedilmiş ağır görüntü ayarı bir kez hafifletilir.
+    if (isTouch() && !this.settings.phoneReady) Object.assign(this.settings, { quality: 'phone', phoneReady: true });
     if (!ROLE_PRESETS[this.settings.role]) this.settings.role = 'amele';
     this.last = {};
     this.buildMenu();
@@ -30,7 +33,6 @@ export class UI {
       $('roles').append(label);
     }
     $('name').value = this.settings.name;
-    $('mode').value = this.settings.mode;
     $('quality').value = this.settings.quality;
     $('sensitivity').value = this.settings.sensitivity;
     $('volume').value = this.settings.volume;
@@ -38,7 +40,6 @@ export class UI {
       event.preventDefault();
       this.settings.name = $('name').value.trim();
       this.settings.role = new FormData(event.target).get('role');
-      this.settings.mode = $('mode').value;
       this.settings.quality = $('quality').value;
       this.save();
       const kind = event.submitter?.value ?? 'solo';
@@ -56,7 +57,6 @@ export class UI {
     });
     $('sensitivity').addEventListener('input', (event) => this.change('sensitivity', Number(event.target.value)));
     $('volume').addEventListener('input', (event) => this.change('volume', Number(event.target.value)));
-    $('live-mode').addEventListener('change', (event) => this.onMode(event.target.value === 'blobs'));
     $('resume').addEventListener('click', () => this.onResume());
     $('quit').addEventListener('click', () => this.onQuit());
     $('back').addEventListener('click', () => location.reload());
@@ -93,11 +93,6 @@ export class UI {
   ended(text) {
     $('ended-text').textContent = text;
     this.show('ended');
-  }
-
-  setLiveMode(blobs, editable) {
-    $('live-mode').value = blobs ? 'blobs' : 'volumetric';
-    $('live-mode-row').hidden = !editable;
   }
 
   toast(text) {
@@ -150,7 +145,9 @@ export class UI {
 
   update(player, gauge) {
     const { held, entry } = player;
-    this.text('prompt', player.prompt);
+    // Dokunmatikte öneri, düğmenin kendisidir.
+    this.text('prompt', isTouch() && player.target?.id ? '' : player.prompt);
+    this.hintsOff ||= isTouch(); // telefonda düğmelerin üstü yazılı
     this.text('hint', this.hintsOff ? '' : player.hint);
     $('hint').hidden = this.hintsOff;
     this.text('label', player.place ? '' : LABELS[held] ?? entry.label);
