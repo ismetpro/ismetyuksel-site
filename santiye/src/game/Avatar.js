@@ -15,7 +15,7 @@ const HANDS = {
   excavator: ['joystick_left_grip', 'joystick_right_grip'],
   wheelbarrow: ['handle_left_anchor', 'handle_right_anchor'],
 };
-const HOLDABLE = ['brick', 'trowel', 'sledgehammer', 'steel_ibeam', 'rebar', 'aac_block', 'bordex_panel', 'wood_beam', 'cutting_saw', 'shovel', 'contractor_chair'];
+const HOLDABLE = ['brick', 'trowel', 'sledgehammer', 'steel_ibeam', 'rebar', 'aac_block', 'bordex_panel', 'wood_beam', 'cutting_saw', 'shovel', 'contractor_chair', 'ladder'];
 
 /** Ağdan gelen oyuncu durumunu temizler; bozuksa null. */
 export function cleanState(state) {

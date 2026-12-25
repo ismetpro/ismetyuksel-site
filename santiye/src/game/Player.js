@@ -27,6 +27,10 @@ const REACH = 4.2;
 const TOOL_REACH = 2.7;
 const SWING_SECONDS = 0.75;
 const HALF_TURN = Math.PI / 2;
+/** Merdiven: yaslanma açıları (dik duvara göre), tırmanma hızı ve tutunma uzaklığı. */
+const LEANS = [14, 9, 4].map(THREE.MathUtils.degToRad);
+const CLIMB = 2.3;
+const GRAB = 0.55;
 /** T tuşu: yatık, kenarı üstünde, dik. */
 const TILTS = [
   Q(),
@@ -39,6 +43,7 @@ const TOOL_HINTS = {
   shovel: 'Sol tık: toprak al / boşalt',
   cutting_saw: 'Gaz beton ya da bordex üzerinde iki noktaya sol tıkla: aralarından keser',
 };
+const LADDER_HINT = 'Sol tık: duvara ya da baktığın yere kur · Sağ tık: al · W: tırman · S: in · Boşluk: atla · Q: fırlat';
 const PLACE_HINT = 'Sol tık: koy · Sağ tık: al · Tekerlek: çevir · R: 90° · T: yatır/dik · F+tekerlek: eğ · G: alttakine hizala · Q: fırlat';
 
 const SEAT_PROMPTS = {
@@ -67,6 +72,7 @@ export class Player {
     this.drift = V();
     this.airTime = 0;
     this.jumpWait = 0;
+    this.letGo = 0;
     this.grounded = false;
     this.yaw = Math.PI;
     this.pitch = -0.1;
@@ -83,6 +89,8 @@ export class Player {
     this.lean = 0;
     this.place = null;
     this.thirdPerson = false;
+    this.askedWait = 0;
+    this.repeat = 0;
     this.soil = 0;
     this.swings = 0;
     this.swing = null;
@@ -276,6 +284,7 @@ export class Player {
   /** Eldekinin duracağı yer; ızgaraya ya da komşuya oturtma yoktur. */
   placement(asset) {
     const hit = this.aim(REACH);
+    if (this.held === 'ladder') return this.leanLadder(asset, hit);
     const quaternion = this.flush(asset, hit, this.heldQuaternion());
     const { half, centre } = localBounds(asset);
     const { RAPIER, world, terrain, mortarHandles } = this.game;
@@ -323,6 +332,52 @@ export class Player {
     return { hit, position, quaternion, free };
   }
 
+  /** Merdiveni bakılan duvara yaslar; duvar yoksa ileri doğru eğik kurar. */
+  leanLadder(asset, hit) {
+    const { RAPIER, world, terrain, mortarHandles } = this.game;
+    const [width, length, depth] = asset.userData.size;
+    const wall = hit.point && Math.abs(hit.normal.y) < 0.5;
+    // Duvardan (ya da baktığı yönden) oyuncuya doğru.
+    const out = wall ? hit.normal.clone() : hit.direction.clone().negate();
+    out.setY(0);
+    if (out.lengthSq() < 1e-4) out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    out.normalize();
+    const shape = new RAPIER.Cuboid(width / 2 - 0.01, length / 2 - 0.02, depth / 2 - 0.01);
+    let plan = null;
+    for (const lean of LEANS) {
+      const quaternion = Q().setFromAxisAngle(UP, Math.atan2(out.x, out.z)).multiply(Q().setFromAxisAngle(V(1, 0, 0), -lean));
+      const rise = V(0, 1, 0).applyQuaternion(quaternion);
+      // Saçağa takılırsa ayağı biraz daha açılır.
+      for (let gap = 0; gap <= (wall ? 0.6 : 0); gap += 0.1) {
+        const foot = hit.point ? hit.point.clone() : hit.origin.clone().addScaledVector(hit.direction, 1.9);
+        if (wall) foot.addScaledVector(out, Math.sin(lean) * length + depth / 2 + 0.01 + gap);
+        const down = world.castRay(new RAPIER.Ray({ x: foot.x, y: foot.y + 0.1, z: foot.z }, { x: 0, y: -1, z: 0 }), 6, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, without(PLAYER_BIT));
+        if (down) foot.y += 0.1 - down.timeOfImpact;
+        foot.y += Math.sin(lean) * (depth / 2) + 0.004;
+        const position = foot.addScaledVector(rise, length / 2);
+        const free = Boolean(down) && world.intersectionWithShape(position, quaternion, shape, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined, (collider) => collider.handle !== terrain.collider.handle && !mortarHandles.has(collider.handle)) === null;
+        if (free) return { hit, position, quaternion, free };
+        plan ??= { hit, position, quaternion, free };
+      }
+    }
+    return plan;
+  }
+
+  /** Klasik mod: bakılan boş yuva ve oraya oturacak malzemenin duruşu; yoksa null. */
+  snapPlan() {
+    const { plan, RAPIER, world, mortarHandles, terrain } = this.game;
+    if (!plan || this.held === 'cut_piece') return null;
+    const { origin, direction, point } = this.aim(REACH + 1);
+    const slot = plan.find(this.held, origin, direction, point ? origin.distanceTo(point) + 0.15 : Infinity);
+    if (!slot) return null;
+    const shape = new RAPIER.Cuboid(...slot.size.toArray().map((v) => Math.max(v * 0.2, v / 2 - 0.03)));
+    const free = world.intersectionWithShape(slot.position, slot.quaternion, shape, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined, (collider) => {
+      if (collider.handle === terrain.collider.handle || mortarHandles.has(collider.handle)) return false;
+      return this.game.objectAt(collider.handle)?.slot === undefined;
+    }) === null;
+    return { slot, position: slot.position, quaternion: slot.quaternion, free };
+  }
+
   /** İnce levhanın geniş yüzünü, açısı yakınsa bakılan dik yüzeye tam oturtur. */
   flush(asset, { point, normal }, quaternion) {
     const { half } = localBounds(asset);
@@ -338,10 +393,11 @@ export class Player {
     if (this.ghost) this.ghost.visible = false;
     this.plan = null;
     if (!active) return;
-    const key = this.carry ?? this.held;
+    const snap = this.snapPlan();
+    const key = snap ? `${this.held}:${JSON.stringify(snap.slot.options)}` : this.carry ?? this.held;
     let ghost = this.ghosts.get(key);
     if (!ghost) {
-      ghost = createModel(this.held, this.carry?.options);
+      ghost = createModel(this.held, snap ? snap.slot.options : this.carry?.options);
       ghost.traverse((object) => {
         if (!object.isMesh) return;
         object.castShadow = object.receiveShadow = false;
@@ -351,7 +407,7 @@ export class Player {
       this.game.scene.add(ghost);
     }
     this.ghost = ghost;
-    this.plan = this.placement(ghost);
+    this.plan = snap ?? this.placement(ghost);
     ghost.visible = true;
     ghost.position.copy(this.plan.position);
     ghost.quaternion.copy(this.plan.quaternion);
@@ -374,7 +430,15 @@ export class Player {
 
   putDown() {
     if (!this.plan) return;
-    if (!this.plan.free) return void this.toast('Buraya sığmıyor.');
+    const { slot } = this.plan;
+    if (!this.plan.free) return void this.toast(slot ? 'Şemadaki yerin önü dolu, önce boşalt.' : 'Buraya sığmıyor.');
+    if (slot) {
+      // Konukta onay gelene dek aynı yuva yeniden istenmesin.
+      if (this.asked === slot && this.askedWait > 0) return;
+      Object.assign(this, { asked: slot, askedWait: 0.6, repeat: 0.16 });
+      this.request({ a: 'place', type: this.held, slot: slot.index });
+      return void this.spendHeld();
+    }
     this.request({ a: 'place', type: this.held, options: this.carry?.options ?? {}, pose: poseArray(this.plan.position, this.plan.quaternion) });
     this.spendHeld();
   }
@@ -396,10 +460,10 @@ export class Player {
     if (!object || object.native || !PLACEABLE.includes(object.type)) return;
     this.request({ a: 'take', id: object.id });
     this.sound.play('click');
-    if (object.type === 'cut_piece' || object.options?.length) this.carry = { type: object.type, options: object.options };
-    else {
+    const entry = HOTBAR.find((item) => item.placed === object.type || item.variants?.includes(object.type));
+    if (object.type === 'cut_piece' || (entry && Object.keys(object.options ?? {}).length)) this.carry = { type: object.type, options: object.options };
+    else if (entry) {
       this.carry = null;
-      const entry = HOTBAR.find((item) => item.placed === object.type || item.variants?.includes(object.type));
       this.slot = entry.slot;
       this.variant = Math.max(0, entry.variants?.indexOf(object.type) ?? 0);
     }
@@ -412,7 +476,10 @@ export class Player {
   press() {
     this.mouseDown = true;
     if (this.place || this.swing || this.cutting) return;
-    if (this.placing) return void this.putDown();
+    if (this.placing) {
+      this.repeat = 0.35;
+      return void this.putDown();
+    }
     ({ trowel: this.spreadMortar, sledgehammer: this.startSwing, shovel: this.useShovel, cutting_saw: this.markCut })[this.held].call(this, false);
   }
 
@@ -518,6 +585,10 @@ export class Player {
   }
 
   updateTools(dt) {
+    this.askedWait -= dt;
+    this.repeat -= dt;
+    // Basılı tutup gezdirince şemadaki yuvalar sırayla dolar.
+    if (this.mouseDown && this.repeat <= 0 && this.placing && this.plan?.slot && this.plan.free) this.putDown();
     if (this.refill > 0) {
       this.refill -= dt;
       if (this.refill <= 0 && this.held === 'trowel' && !this.place) setTrowelLoad(this.shown.userData.asset, 1);
@@ -656,6 +727,38 @@ export class Player {
     this.walk(dt);
   }
 
+  /** Tutunulan merdiven: { up, toward, over } ya da null. */
+  findLadder() {
+    for (const { asset } of this.game.ladders) {
+      const up = V(0, 1, 0).applyQuaternion(asset.quaternion);
+      if (up.y < 0.6) continue; // yatık merdivene tırmanılmaz
+      const [width, length] = asset.userData.size;
+      const local = this.position.clone().setY(this.position.y + 0.1).sub(asset.position).applyQuaternion(asset.quaternion.clone().invert());
+      if (Math.abs(local.x) > width / 2 + 0.2 || Math.abs(local.z) > GRAB || local.y < -length / 2 - 0.2 || local.y > length / 2 + 0.4) continue;
+      const toward = V(0, 0, -(Math.sign(local.z) || 1)).applyQuaternion(asset.quaternion).setY(0).normalize();
+      return { up, toward, over: local.y > length / 2 + 0.12 };
+    }
+    return null;
+  }
+
+  /** Merdivendeyken bu adımın hareketi; tutunmuyorsa null. İleri: çık, geri: in. */
+  climb(wish, pace, dt) {
+    this.letGo -= dt;
+    const ladder = this.letGo > 0 || this.fall > 0.5 ? null : this.findLadder();
+    if (!ladder) return null;
+    if (this.down('Space') && !this.grounded) {
+      this.letGo = 0.5;
+      return null;
+    }
+    // Tepeyi aşınca çatıya doğru yürür, boşluğa düşmez.
+    if (ladder.over) return wish.lengthSq() > 0.01 ? wish.clone().multiplyScalar(pace * 0.6 * dt) : null;
+    const push = wish.dot(ladder.toward);
+    if (this.grounded && push < 0.25) return null;
+    const move = ladder.up.clone().multiplyScalar(Math.abs(push) > 0.25 ? Math.sign(push) * CLIMB * dt : 0);
+    // Merdiven boyunca yana kayma: sıyrılıp inebilmek için.
+    return move.addScaledVector(wish.clone().addScaledVector(ladder.toward, -push), 1.2 * dt);
+  }
+
   walk(dt) {
     const { concrete, RAPIER } = this.game;
     const wish = V(this.pair('KeyD', 'KeyA') + this.stick.x, 0, this.pair('KeyS', 'KeyW') - this.stick.y);
@@ -670,10 +773,12 @@ export class Player {
       this.airTime = JUMP_GRACE;
       this.jumpWait = 0;
     }
-    this.fall = Math.max(-25, this.fall - 9.81 * dt);
+    const climbing = this.climb(wish, pace, dt);
+    this.fall = climbing ? 0 : Math.max(-25, this.fall - 9.81 * dt);
     this.drift.lerp(wish.multiplyScalar(pace), 1 - Math.exp(-dt * (this.grounded ? GRIP : AIR)));
     if (this.drift.lengthSq() < 1e-4) this.drift.set(0, 0, 0);
-    const move = this.drift.clone().multiplyScalar(dt).setY(this.fall * dt);
+    if (climbing) this.drift.set(0, 0, 0);
+    const move = climbing ?? this.drift.clone().multiplyScalar(dt).setY(this.fall * dt);
     this.controller.computeColliderMovement(this.collider, move, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, without(CONCRETE_BIT));
     const done = this.controller.computedMovement();
     const next = V(this.position.x + done.x, this.position.y + done.y, this.position.z + done.z);
@@ -724,6 +829,7 @@ export class Player {
 
   get hint() {
     if (this.place) return this.place.seat === 'nozzle' ? PLACE_HINTS.nozzle : PLACE_HINTS[this.place.object.type];
+    if (this.held === 'ladder') return LADDER_HINT;
     return this.placing ? PLACE_HINT : TOOL_HINTS[this.held];
   }
 

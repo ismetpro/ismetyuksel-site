@@ -10,6 +10,7 @@ import { AssetPhysics, AssetRegistry } from '../assets/AssetRegistry.js';
 import { hitTree, updatePowerLine, updateTree } from '../assets/EnvironmentAndNeighborhood.js';
 import { getMaterial, getTileMeters } from '../assets/ProceduralTextures.js';
 import { Batches } from './Batches.js';
+import { Blueprint } from './Blueprint.js';
 import { Concrete } from './Concrete.js';
 import { Structures } from './Structures.js';
 import { Machines } from './Machines.js';
@@ -24,7 +25,7 @@ const finite = (list, n) => Array.isArray(list) && list.length === n && list.eve
 export const poseArray = (p, q) => [r3(p.x), r3(p.y), r3(p.z), r4(q.x), r4(q.y), r4(q.z), r4(q.w)];
 
 /** Oyuncunun dünyaya koyabildikleri. */
-export const PLACEABLE = Object.freeze(['brick', 'steel_ibeam', 'rebar', 'aac_block', 'bordex_panel', 'wood_beam', 'cut_piece', 'contractor_chair']);
+export const PLACEABLE = Object.freeze(['brick', 'steel_ibeam', 'rebar', 'aac_block', 'bordex_panel', 'wood_beam', 'cut_piece', 'contractor_chair', 'ladder']);
 const MAX_PLACED = 2500;
 /** Mahallede çok sayıda bulunan, tek çizimde toplanan modeller. */
 const BATCHED = Object.freeze(['site_fence', 'sidewalk_straight', 'wooden_pallet', 'traffic_cone', 'road_straight']);
@@ -91,10 +92,15 @@ export function localBounds(asset) {
   return asset.userData.bounds;
 }
 
+/** Boyu değişebilen malzemeler ve sınırları (m). */
+const SIZED = Object.freeze({ wood_beam: { length: [0.3, 4] }, steel_ibeam: { length: [0.3, 4] }, aac_block: { length: [0.1, 0.4] }, bordex_panel: { height: [0.3, 2.4] } });
+
 /** Yalnızca bilinen seçenekler; ağdan gelen istek modele rastgele veri taşıyamaz. */
 function cleanOptions(type, options) {
   if (type === 'cut_piece') return options && CUT_CORES[options.source] && validFaces(options.faces) ? { source: options.source, faces: options.faces } : null;
-  if (type === 'wood_beam' && Number.isFinite(options?.length)) return { length: THREE.MathUtils.clamp(options.length, 0.3, 3) };
+  const sizes = SIZED[type] ?? {};
+  const kept = Object.entries(sizes).filter(([name]) => Number.isFinite(options?.[name]));
+  if (kept.length) return Object.fromEntries(kept.map(([name, [least, most]]) => [name, THREE.MathUtils.clamp(options[name], least, most)]));
   return {};
 }
 
@@ -114,6 +120,10 @@ export class GameWorld {
     this.physics = new AssetPhysics(RAPIER, this.world);
     this.objects = new Map();
     this.byAsset = new Map();
+    this.ladders = new Set();
+    /** 'sandbox' ya da 'classic'; klasikte plan doludur. */
+    this.mode = 'sandbox';
+    this.plan = null;
     this.players = new Map();
     this.patches = new Map();
     this.eye = V();
@@ -152,6 +162,12 @@ export class GameWorld {
     });
   }
 
+  setMode(mode) {
+    if (mode !== 'classic' || this.plan) return;
+    this.mode = mode;
+    this.plan = new Blueprint(this);
+  }
+
   register(object) {
     this.objects.set(object.id, object);
     this.byAsset.set(object.asset, object);
@@ -179,7 +195,7 @@ export class GameWorld {
     if (handler) handler.call(this, event);
   }
 
-  on_spawn({ id, type, options, pose, owner, velocity, embedded = false, frozen = false }) {
+  on_spawn({ id, type, options, pose, owner, velocity, embedded = false, frozen = false, slot }) {
     if (this.objects.has(id)) return;
     const asset = createModel(type, options);
     asset.position.set(pose[0], pose[1], pose[2]);
@@ -188,7 +204,9 @@ export class GameWorld {
     const entry = this.physics.add(asset, this.authority ? {} : { bodyType: 'fixed' });
     if (this.authority && velocity) entry.body.setLinvel(V(...velocity), true);
     if (this.authority && (embedded || frozen)) entry.body.setBodyType(this.RAPIER.RigidBodyType.Fixed, false);
-    this.register({ id, type, options, asset, owner, embedded, frozen });
+    const object = this.register({ id, type, options, asset, owner, embedded, frozen, slot });
+    if (type === 'ladder') this.ladders.add(object);
+    if (slot !== undefined) this.plan?.occupy(slot, object);
     this.batches.add(asset);
     this.placed++;
     this.sound?.play('place', asset.position, asset.userData.physics.mass);
@@ -202,6 +220,8 @@ export class GameWorld {
     this.physics.remove(object.asset);
     AssetRegistry.dispose(object.asset);
     this.structures.dirty = true;
+    this.ladders.delete(object);
+    this.plan?.free(object);
     this.objects.delete(id);
     this.byAsset.delete(object.asset);
     if (!object.native) this.placed--;
@@ -340,7 +360,8 @@ export class GameWorld {
     if (handler) handler.call(this, playerId, action);
   }
 
-  act_place(playerId, { type, options, pose, velocity }) {
+  act_place(playerId, { type, options, pose, velocity, slot }) {
+    if (slot !== undefined) return this.fillSlot(playerId, type, slot);
     if (!PLACEABLE.includes(type) || !finite(pose, 7) || Math.abs(pose[0]) > 70 || Math.abs(pose[2]) > 70) return;
     const clean = cleanOptions(type, options);
     if (!clean) return;
@@ -348,12 +369,24 @@ export class GameWorld {
     if (type === 'contractor_chair') {
       for (const object of this.objects.values()) if (object.type === type && object.owner === playerId) this.remove(object);
     }
-    this.emit({ e: 'spawn', id: `p${this.nextId++}`, type, options: clean, pose, owner: playerId, velocity: finite(velocity, 3) ? velocity.map((v) => THREE.MathUtils.clamp(v, -8, 8)) : undefined });
+    // Merdiven kurulduğu yerde durur; fırlatılan düşer.
+    const embedded = (type === 'ladder' && !velocity) || undefined;
+    this.emit({ e: 'spawn', id: `p${this.nextId++}`, type, options: clean, pose, owner: playerId, embedded, velocity: finite(velocity, 3) ? velocity.map((v) => THREE.MathUtils.clamp(v, -8, 8)) : undefined });
     // Altındaki taze harç hemen tutsun; beklerse çıkmalı tuğla eğilir.
     for (const patch of this.patches.values()) {
       const { elements: m } = patch.mesh.matrixWorld;
       if (Math.abs(m[12] - pose[0]) < 2.5 && Math.abs(m[14] - pose[2]) < 2.5) patch.wait = 0;
     }
+  }
+
+  /** Klasik mod: malzeme şemadaki yuvasına oturur ve sabit kalır. */
+  fillSlot(playerId, type, index) {
+    const slot = this.plan?.claim(index, type);
+    if (!slot || this.placed >= MAX_PLACED) return;
+    const { stage } = this.plan;
+    this.emit({ e: 'spawn', id: `p${this.nextId++}`, type, options: slot.options, pose: poseArray(slot.position, slot.quaternion), owner: playerId, embedded: true, slot: index });
+    if (this.plan.stage === stage) return;
+    this.notify(this.plan.stage ? `${stage.title} tamam! Sırada: ${this.plan.stage.title} (${this.plan.stage.name})` : 'Ev bitti! Eline sağlık.');
   }
 
   remove(object) {
@@ -636,7 +669,7 @@ export class GameWorld {
     };
     if (type === 'brick') return debris('brick_debris');
     if (type === 'aac_block') return debris('aac_debris', asset.userData.size);
-    if (type === 'contractor_chair') return debris('aac_debris', [0.4, 0.5, 0.4]);
+    if (type === 'contractor_chair' || type === 'ladder') return debris('aac_debris', [0.4, 0.5, 0.4]);
     if (type === 'bordex_panel' || type === 'cut_piece') {
       const local = asset.worldToLocal(impact.point.clone());
       const thin = asset.userData.source !== 'aac_block' || type === 'bordex_panel';
@@ -706,6 +739,7 @@ export class GameWorld {
   animate(dt) {
     for (const object of this.objects.values()) if (object.goal) this.approach(object, dt);
     this.machines.animate(dt);
+    this.plan?.refresh();
     for (const item of [...this.debris]) {
       item.age += dt;
       if (Materials.updateDebrisFade(item.set, item.age)) this.dropDebris(item);
@@ -802,7 +836,7 @@ export class GameWorld {
     const native = [];
     for (const object of this.objects.values()) {
       const pose = poseArray(object.asset.position, object.asset.quaternion);
-      if (!object.native) spawns.push({ e: 'spawn', id: object.id, type: object.type, options: object.options, pose, owner: object.owner, embedded: object.embedded || undefined, frozen: object.frozen || undefined });
+      if (!object.native) spawns.push({ e: 'spawn', id: object.id, type: object.type, options: object.options, pose, owner: object.owner, embedded: object.embedded || undefined, frozen: object.frozen || undefined, slot: object.slot });
       else if (object.toppled || object.collapsed || this.physics.get(object.asset)?.body.isDynamic()) native.push([object.id, object.toppled ? 1 : object.collapsed ? 2 : 0, ...pose]);
     }
     const patches = [...this.patches.values()].map((patch) => ({ e: 'patch', id: patch.id, obj: patch.object?.id ?? null, pose: poseArray(patch.mesh.position, patch.mesh.quaternion), size: patch.size, age: Math.round(Math.min(999, this.time - patch.born)) }));
@@ -811,6 +845,7 @@ export class GameWorld {
     for (const object of this.objects.values()) for (const [at, side, level] of object.cracks ?? []) cracks.push({ e: 'crack', id: object.id, at, side, level });
     return {
       version: 1,
+      mode: this.mode,
       nextId: this.nextId,
       spawns,
       patches,
@@ -829,6 +864,7 @@ export class GameWorld {
   restore(state) {
     const { sound } = this;
     this.sound = null;
+    this.setMode(state.mode);
     this.terrain.setHeights(state.terrain);
     this.terrain.rebuild();
     this.concrete.setCells(state.cells);

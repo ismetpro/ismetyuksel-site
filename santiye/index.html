@@ -40,6 +40,13 @@ input[type=range]{display:block;width:100%;accent-color:var(--ink)}
 .error{color:#a62318;font-weight:600;min-height:1.4em;margin:10px 0 0}
 progress{width:100%;height:8px;accent-color:var(--safety)}
 #roles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:5px 0 16px;padding:0;border:0}
+#modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px;padding:0;border:0}
+#modes legend{font-weight:600;font-size:14px;padding:0 0 6px}
+#modes label{margin:0;font-size:14px;padding:9px 11px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--line);cursor:pointer;background:#fff}
+#modes small{display:block;font-weight:400;font-size:12.5px;color:var(--mute)}
+#modes input{position:absolute;opacity:0}
+#modes label:has(:checked){box-shadow:inset 0 0 0 2.5px var(--ink)}
+#modes label:has(:focus-visible){outline:3px solid #2f6fd0}
 #roles label{margin:0;font-weight:500;font-size:13px;padding:8px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--line);display:flex;gap:7px;align-items:center;cursor:pointer;background:#fff}
 #roles input{position:absolute;opacity:0}
 #roles label:has(:checked){box-shadow:inset 0 0 0 2.5px var(--ink)}
@@ -56,7 +63,9 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
 .slot b{position:absolute;left:5px;top:1px;font-size:12px}
 .slot.on{box-shadow:0 0 0 3px var(--safety)}
 #label{font-weight:700;font-size:16px}
-#room{position:absolute;left:14px;top:12px;font-size:14px;background:var(--panel);padding:8px 13px;border-radius:7px}
+#room{font-size:14px;background:var(--panel);padding:8px 13px;border-radius:7px}
+#hud .left{position:absolute;left:14px;top:12px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+#plan{font-size:14px;font-weight:600;background:var(--panel);padding:7px 13px;border-radius:7px;font-variant-numeric:tabular-nums}
 #room strong{font-size:20px;letter-spacing:.14em;color:var(--safety)}
 #room ul{list-style:none;margin:3px 0 0;padding:0}
 #keys{position:absolute;right:14px;top:12px;font-size:13px;background:var(--panel);padding:6px 12px;border-radius:7px}
@@ -106,7 +115,8 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
 .touch .slot{width:42px;height:42px;min-width:42px;min-height:42px}
 .touch .slot b{display:none}
 .touch #label{font-size:13px}
-.touch #room{top:calc(var(--t) + 52px);left:var(--l);font-size:12px;padding:5px 9px}
+.touch #hud .left{top:calc(var(--t) + 52px);left:var(--l)}
+.touch #room,.touch #plan{font-size:12px;padding:5px 9px}
 .touch #room strong{font-size:15px}
 .touch #gauge{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top:var(--t);white-space:nowrap}
 .touch #toasts{top:24%}
@@ -121,7 +131,7 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
 <div id="hud" hidden>
   <div id="cross"></div>
   <div id="prompt" aria-live="polite"></div>
-  <div id="room" hidden>Oda <strong id="room-code"></strong><ul id="people"></ul></div>
+  <div class="left"><div id="plan" hidden></div><div id="room" hidden>Oda <strong id="room-code"></strong><ul id="people"></ul></div></div>
   <div id="keys">H: tuşlar · Esc: menü</div>
   <div id="toasts" role="status"></div>
   <div id="gauge" hidden></div>
@@ -145,6 +155,7 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
     <p>Arsa hazır, malzeme geldi. Tek başına ya da arkadaşlarınla aynı evi inşa et.</p>
     <p id="touch-note">Telefonu yan tut: solda yürü, sağda bak, düğmelerle inşa et.</p>
     <label>Adın<input type="text" id="name" maxlength="16" autocomplete="off" required></label>
+    <fieldset id="modes"><legend>Mod (odaya katılırken kuranınki geçerli)</legend><label><input type="radio" name="mode" value="sandbox">Sandbox<small>Serbest inşaat, kural yok</small></label><label><input type="radio" name="mode" value="classic">Klasik<small>Şemaya göre ev yap, malzeme yerine oturur</small></label></fieldset>
     <fieldset id="roles"><legend style="font-weight:600;font-size:14px;padding:0 0 6px">Rolün (yalnızca görünüşü değiştirir)</legend></fieldset>
     <label>Görüntü<select id="quality"><option value="ultra">Çok yüksek (güçlü ekran kartı)</option><option value="high">Yüksek</option><option value="medium">Orta</option><option value="low">Düşük</option><option value="phone">Telefon (hızlı)</option></select></label>
     <label class="check" id="continue-row" hidden><input type="checkbox" id="continue" checked>Kayıtlı şantiyeden devam et</label>
@@ -166,6 +177,8 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
       <dt>Büyük düğme</dt><dd>koy ya da aleti kullan · harçta basılı tutup sürükle</dd>
       <dt>Üst sıra</dt><dd>malzeme ve alet seç (çelik bara yeniden dokun: I profil / demir)</dd>
       <dt>Al</dt><dd>baktığın malzemeyi geri al</dd>
+      <dt>Klasik mod</dt><dd>sıradaki malzemeyi seç, mavi yere bak, koy; basılı tutup gezdirince sırayla dizilir</dd>
+      <dt>Merdiven</dt><dd>duvara bakıp kur · üstüne yürü: çık · geri: in</dd>
       <dt>Bordex</dt><dd>duvara harç sür, levhayı duvara tut; kendisi hizalanır ve yapışır</dd>
     </dl>
     <dl class="help key-help">
@@ -173,10 +186,12 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
       <dt>1 – 0</dt><dd>malzeme ve alet seç (4'e yeniden bas: I profil / nervürlü demir)</dd>
       <dt>Sol tık</dt><dd>koy ya da aleti kullan · malayla basılı tut: harcı boydan boya sür</dd>
       <dt>Bordex</dt><dd>duvara harç sür, levhayı duvara tut; kendisi hizalanır ve yapışır</dd>
+      <dt>Klasik mod</dt><dd>sıradaki malzemeyi seç, mavi yere bak, sol tık; basılı tutup gezdirince sırayla dizilir</dd>
+      <dt>Merdiven (0)</dt><dd>duvara bakıp kur · W: çık · S: in · Boşluk: atla</dd>
       <dt>Sağ tık</dt><dd>koyduğun malzemeyi geri al</dd>
       <dt>Tekerlek, R, T</dt><dd>serbest çevir (Shift: 1°), 90° çevir, yatır/dik · F+tekerlek: eğ</dd>
       <dt>G / Q</dt><dd>baktığın malzemenin açısını al / fırlat</dd>
-      <dt>E</dt><dd>makineye bin, el arabası, hortum, sandalye</dd>
+      <dt>E</dt><dd>makineye bin, el arabası, hortum</dd>
       <dt>C / H</dt><dd>kamera / tuş ipuçlarını gizle</dd>
     </dl>
     <div class="two">

@@ -14,7 +14,8 @@ import { UI } from './UI.js';
 import { Finish, advance, bakeSky, detail, createEnvironment, createSky, plantGrass } from './Visuals.js';
 import { GameWorld } from './World.js';
 
-const SAVE_KEY = 'santiye-kayit';
+/** Her modun kendi kaydı var. */
+const SAVE_KEYS = { sandbox: 'santiye-kayit', classic: 'santiye-kayit-klasik' };
 const STEP = 1 / 60;
 /** ratio: en yüksek piksel oranı; ekran kartı yetişmezse çözünürlük kendiliğinden düşer. */
 const QUALITY = {
@@ -335,7 +336,7 @@ class Session {
   save() {
     if (!this.authority || !this.ready) return;
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.game.serialize()));
+      localStorage.setItem(SAVE_KEYS[this.game.mode], JSON.stringify(this.game.serialize()));
     } catch {
       if (!this.saveFailed) ui.toast('Şantiye çok büyüdü, tarayıcıya kaydedilemedi.');
       this.saveFailed = true;
@@ -347,9 +348,9 @@ class Session {
 /* Başlatma                                                                    */
 /* ========================================================================== */
 
-function readSave() {
+function readSave(mode) {
   try {
-    const state = JSON.parse(localStorage.getItem(SAVE_KEY));
+    const state = JSON.parse(localStorage.getItem(SAVE_KEYS[mode]));
     return state?.version === 1 ? state : null;
   } catch {
     return null;
@@ -372,7 +373,7 @@ async function openRoom(code) {
   return net;
 }
 
-async function start(kind, { code, resume }) {
+async function start(kind, { code, mode, resume }) {
   sound.volume = ui.settings.volume;
   sound.start();
   ui.show('loading');
@@ -415,7 +416,8 @@ async function start(kind, { code, resume }) {
       if (net) net.onMessage = (from, message) => session.receive(from, message);
       ui.progress(0.8);
       session.createWorld();
-      const saved = resume ? readSave() : null;
+      const saved = resume ? readSave(mode) : null;
+      session.game.setMode(mode);
       if (saved) session.game.restore(saved);
       session.createPlayer();
     }
@@ -562,5 +564,6 @@ document.addEventListener('visibilitychange', () => {
   if (touch && playing) setPlaying(false);
 });
 
-ui.offerSave(readSave() !== null);
+ui.onMode = (mode) => ui.offerSave(readSave(mode) !== null);
+ui.onMode(ui.settings.mode);
 if (new URLSearchParams(location.search).has('debug')) window.debugSession = () => session;

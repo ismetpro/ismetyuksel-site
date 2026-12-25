@@ -10,7 +10,7 @@ const LABELS = { steel_ibeam: 'I profil çelik', rebar: 'Nervürlü demir', cut_
 
 export class UI {
   constructor() {
-    this.settings = { name: '', role: 'amele', quality: isTouch() ? 'phone' : 'high', sensitivity: 1, volume: 0.7 };
+    this.settings = { name: '', role: 'amele', mode: 'sandbox', quality: isTouch() ? 'phone' : 'high', sensitivity: 1, volume: 0.7 };
     try {
       Object.assign(this.settings, JSON.parse(localStorage.getItem(SETTINGS_KEY)));
     } catch {
@@ -33,6 +33,14 @@ export class UI {
       $('roles').append(label);
     }
     $('name').value = this.settings.name;
+    for (const input of document.querySelectorAll('input[name=mode]')) {
+      input.checked = input.value === this.settings.mode;
+      input.addEventListener('change', () => {
+        this.settings.mode = input.value;
+        this.save();
+        this.onMode(input.value);
+      });
+    }
     $('quality').value = this.settings.quality;
     $('sensitivity').value = this.settings.sensitivity;
     $('volume').value = this.settings.volume;
@@ -47,7 +55,7 @@ export class UI {
       if (!this.settings.name) return this.menuError('Önce adını yaz.');
       if (kind === 'join' && code.length !== 4) return this.menuError('Oda kodu dört harftir.');
       this.menuError('');
-      return this.onStart(kind, { code, resume: $('continue').checked && !$('continue-row').hidden });
+      return this.onStart(kind, { code, mode: this.settings.mode, resume: $('continue').checked && !$('continue-row').hidden });
     });
     // Kod kutusunda Enter, odaya katılır.
     $('code').addEventListener('keydown', (event) => {
@@ -117,7 +125,7 @@ export class UI {
     this.icons = {};
     for (const id of new Set(HOTBAR.flatMap((item) => item.variants ?? [item.held]))) {
       // Uzun çubukların kısası çizilir; yoksa resimde çizgi gibi kalırlar.
-      const asset = AssetRegistry.create(id, ['steel_ibeam', 'rebar', 'wood_beam'].includes(id) ? { length: id === 'rebar' ? 0.3 : 0.7 } : {});
+      const asset = AssetRegistry.create(id, ['steel_ibeam', 'rebar', 'wood_beam', 'ladder'].includes(id) ? { length: { rebar: 0.3, ladder: 1.3 }[id] ?? 0.7 } : {});
       scene.add(asset);
       const sphere = new THREE.Box3().setFromObject(asset).getBoundingSphere(new THREE.Sphere());
       camera.position.set(0.75, 0.6, 1).normalize().multiplyScalar((sphere.radius * 1.02) / Math.sin(THREE.MathUtils.degToRad(14))).add(sphere.center);
@@ -153,6 +161,9 @@ export class UI {
     this.text('label', player.place ? '' : LABELS[held] ?? entry.label);
     this.text('gauge', gauge);
     $('gauge').hidden = !gauge;
+    const plan = player.game.plan?.text() ?? '';
+    this.text('plan', plan);
+    $('plan').hidden = !plan;
     $('cross').hidden = player.thirdPerson;
     const key = `${player.slot}:${player.variant}:${Boolean(player.place)}`;
     if (this.last.slot === key) return;

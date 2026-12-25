@@ -10,6 +10,7 @@ const LOOK = 2.3; // parmak, fareden az yol alır
 
 /** [yazı, tuş, başlık] · '@' ile başlayanlar tuş değil, oyuncu eylemidir. */
 const BUILD = [['↺', '@left', 'Sola çevir'], ['↻', '@right', 'Sağa çevir'], ['90°', 'KeyR'], ['Yatır', 'KeyT'], ['Hizala', 'KeyG'], ['Fırlat', 'KeyQ']];
+const LADDER = [['Fırlat', 'KeyQ']];
 const DRIVE = [['Doğrult', 'KeyU'], ['Kamera', 'KeyC']];
 const SETS = {
   concrete_mixer: { row: DRIVE, pad: [['Oluk ▲', 'ArrowUp'], ['Oluk ◀', 'ArrowLeft'], ['Beton', 'KeyQ'], ['Oluk ▼', 'ArrowDown'], ['Oluk ▶', 'ArrowRight'], ['Fren', 'Space']] },
@@ -150,14 +151,14 @@ export class Touch {
     if (shown === this.shown) return;
     this.shown = shown;
     const set = SETS[type];
-    const act = set ? set.act : placing ? 'Koy' : held === 'shovel' && player.soil ? 'Boşalt' : ACTS[held];
+    const act = set ? set.act : held === 'ladder' ? 'Kur' : placing ? 'Koy' : held === 'shovel' && player.soil ? 'Boşalt' : ACTS[held];
     this.act.hidden = !act;
     this.act.textContent = act ?? '';
     this.use.hidden = !leave;
     this.use.textContent = leave;
     this.jump.hidden = Boolean(place);
     this.take.hidden = Boolean(place);
-    this.fill(this.row, set ? set.row : placing ? BUILD : []);
+    this.fill(this.row, set ? set.row : held === 'ladder' ? LADDER : placing ? BUILD : []);
     this.fill(this.pad, set?.pad ?? []);
     this.pad.classList.toggle('wide', (set?.pad.length ?? 0) > 6);
   }

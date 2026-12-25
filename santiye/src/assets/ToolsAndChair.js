@@ -751,3 +751,38 @@ export function createContractorChair({ color = 0xf1efe8 } = {}) {
     carry: { position: [0.31, 0.92, -0.1], rotationEuler: [0, 0, 0] },
   });
 }
+
+/* ========================================================================== */
+/* Merdiven                                                                    */
+/* ========================================================================== */
+
+/**
+ * Alüminyum merdiven. Boyu +Y, basamakların baktığı yön ±Z'dir; orijin ortasındadır.
+ * @param {{length?:number}} [options]
+ */
+export function createLadder({ length = 3.4 } = {}) {
+  const width = 0.46;
+  const group = new THREE.Group();
+  const geometry = cachedGeometry(`ladder:${Math.round(length * 1000)}`, () => {
+    const builder = new MeshBuilder();
+    const at = (x, y) => ({ matrix: new THREE.Matrix4().makeTranslation(x, y, 0) });
+    for (const side of [-1, 1]) {
+      builder.chamferedBox(0.03, length - 0.06, 0.07, 0.004, at((side * (width - 0.03)) / 2, 0));
+      for (const end of [-1, 1]) builder.chamferedBox(0.042, 0.07, 0.084, 0.006, { material: 1, ...at((side * (width - 0.03)) / 2, end * (length / 2 - 0.035)) });
+    }
+    const steps = Math.floor((length - 0.3) / 0.28);
+    for (let i = 0; i <= steps; i++) builder.chamferedBox(width - 0.05, 0.028, 0.042, 0.005, at(0, (i - steps / 2) * 0.28));
+    return builder.build([1, 1]);
+  });
+  const mesh = addMesh(group, 'ladder_mesh', geometry, [getPaintMaterial(0xc3c9ce, { roughness: 0.36, metalness: 0.55 }), getPaintMaterial(0xe08a1e, { roughness: 0.7, metalness: 0 })]);
+  return finalizeAsset(group, {
+    assetId: 'ladder',
+    category: 'tool',
+    physics: { bodyType: 'dynamic', mass: 7, hardness: 2.6, breakThreshold: 900, friction: 0.8, restitution: 0.1, ccdEnabled: true },
+    colliders: [cuboidCollider([width / 2, length / 2, 0.035])],
+    anchors: { grip_pivot: createAnchor(group, 'grip_pivot', [width / 2, 0, 0], [0, 0, 0]) },
+    parts: { mesh },
+    size: [width, length, 0.07],
+    viewmodel: { position: [0.62, -0.46, -1.15], rotationEuler: [-0.9, 0.2, 0.16], scale: 0.4 },
+  });
+}
