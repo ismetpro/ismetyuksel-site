@@ -1,7 +1,6 @@
 // © İsmet Yüksel. Tüm hakları saklıdır.
-// Sayfanın akışı: giriş, lobi listesi, lobi, yükleme, maç. Lobi sahibinin cihazında maç da burada döner.
+// Sayfanın akışı: lobi listesi, lobi, yükleme, maç. Lobi sahibinin cihazında maç da burada döner.
 
-import * as Hesap from '../../hesap.js';
 import { Oda, Liste, ACIK, yeniKod, temizAd, temizKod } from './oda.js';
 import { HARITALAR, BOTSEVIYE } from './silahlar.js';
 
@@ -10,23 +9,19 @@ const oku = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; }
 const bekle = ms => new Promise(r => setTimeout(r, ms)), HEDEF = { 4: '4 tur', 7: '7 tur', 10: '10 tur', 13: '13 tur' }, RENK = ['#c6ff2e', '#ffffff', '#38e8ff', '#ff4fd8', '#ffd21f'];
 const ayar = Object.assign({ hassas: 1.6, ses: .7, kalite: 'orta', dinamik: true, renk: RENK[0], fov: 74 }, oku('cs-ayar', {}));
 const secim = Object.assign({ harita: 1, seviye: 5, hedef: 7 }, oku('cs-lobi', {}));
-const EKRAN = ['kapi', 'ana', 'lobi', 'yukle', 'oyun'];
+const EKRAN = ['ana', 'lobi', 'yukle', 'oyun'];
 let liste = null, oda = null, lobi = null, yedek = null, oyun = null, hud = null, gorsel = null, sunucu = null, gecis = 0, nesil = 0, G = null; const dunyalar = {};
 
 const ekran = ad => { for (const e of EKRAN) $('e-' + e).hidden = e !== ad; ekran.su = ad; };
 const uyar = m => { $('a-uyari').textContent = m || ''; $('a-uyari').hidden = !m; };
 const adim = () => temizAd($('a-ad').value) || 'Oyuncu';
-const istK = () => 'cs-ist-' + (Hesap.oturum()?.id || 'misafir');
+const istK = () => 'cs-ist-misafir';
 
-// ================================================================ giriş
-function kapi() { ekran('kapi'); const k = $('k-form'); k.className = ''; Hesap.form(k, () => ana(), { misafirli: false }); }
-$('k-misafir').onclick = () => { Hesap.misafirOl(); ana(); };
-$('a-cikis').onclick = () => { Hesap.cikis(); listeKapat(); kapi(); };
-$('a-ad').onchange = () => { const a = adim(); $('a-ad').value = a; yaz('cs-ad', a); Hesap.adKaydet(a); };
+$('a-ad').onchange = () => { const a = adim(); $('a-ad').value = a; yaz('cs-ad', a); };
 
 // ================================================================ lobi listesi
 function ana(not) {
-  const o = Hesap.oturum(); if (!$('a-ad').value) $('a-ad').value = temizAd(o?.ad || oku('cs-ad', '') || (o ? 'Oyuncu ' : 'Misafir ') + (100 + Math.floor(Math.random() * 900))); $('a-hesap').textContent = o ? o.eposta : 'Misafir olarak oynuyorsun.'; $('a-cikis').textContent = o ? 'Çıkış yap' : 'Giriş yap';
+  if (!$('a-ad').value) $('a-ad').value = temizAd(oku('cs-ad', '') || 'Oyuncu ' + (100 + Math.floor(Math.random() * 900)));
   const i = oku(istK(), null); $('a-ist').textContent = i ? `${i.mac} maç, ${i.gal} galibiyet, ${i.k} leş, ${i.ol} ölüm` : ''; uyar(not); ekran('ana'); listeCiz(null); listeKapat(); liste = new Liste(listeCiz);
   const k = temizKod(new URLSearchParams(location.hash.slice(1)).get('oda')); if (k) { history.replaceState(null, '', location.pathname); $('a-kod').value = k; katil(k); }
 }
@@ -167,5 +162,5 @@ $('m-devam').onclick = () => hud?.menu(false); $('m-cik').onclick = () => ayril(
 addEventListener('pagehide', () => oda?.kapat());
 addEventListener('hashchange', () => { if (ekran.su === 'ana') ana(); });
 
-if (Hesap.oturum() || Hesap.misafir()) ana(); else kapi();
+ana();
 if (['localhost', '127.0.0.1'].includes(location.hostname)) window.cs = { get oyun() { return oyun; }, get mac() { return sunucu?.m; }, get gorsel() { return gorsel; }, get lobi() { return lobi; }, get oda() { return oda; }, get hud() { return hud; }, ayar };

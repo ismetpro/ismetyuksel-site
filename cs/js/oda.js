@@ -93,7 +93,7 @@ export class Oda {
 export class Liste {
   constructor(degisti) { this.degisti = degisti; this.l = new Map(); this.ac(); }
   async ac() {
-    const t = this.t = new Tanis(ON + 'p-' + rast(16, KUCUK)); try { await t.ac(); } catch { this.hata = true; this.degisti([]); return; } if (this.bitti) return t.kapat(); this.h = new Map(); this.hazir = 0;
+    const t = this.t = new Tanis(ON + 'p-' + rast(16, KUCUK)); try { await t.ac(); } catch { this.hata = true; this.degisti([]); return; } if (this.bitti) return t.kapat(); if (!globalThis.RTCPeerConnection) { t.kapat(); this.hata = true; this.degisti([]); return; } this.h = new Map(); this.hazir = 0;
     t.gelen = m => { const kod = [...this.h].find(([, h]) => h.oteki === m.src)?.[0], h = kod && this.h.get(kod); if (!h) return; if (m.type === 'EXPIRE') { h.kapat(); return; } if (m.payload && (m.type === 'ANSWER' || m.type === 'CANDIDATE')) h.al(m).catch(() => h.kapat()); };
     const tara = () => { if (this.bitti || document.hidden) return; for (const kod of ACIK) if (!this.h.has(kod)) this.sor(kod); }; tara(); this.saat = setInterval(tara, 10000); setTimeout(() => { this.hazir = 1; if (!this.bitti) this.bildir(); }, 5200);
   }

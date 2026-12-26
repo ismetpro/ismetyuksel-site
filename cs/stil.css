@@ -16,8 +16,7 @@
 .kodla input{border-color:var(--ink);letter-spacing:.1em;text-transform:uppercase}
 .kim input:focus,.sohbet-yaz input:focus{outline:none;border-color:var(--accent)}
 .kodla input:focus{outline:none;box-shadow:0 0 0 2px var(--ink)}
-.cs .dark .hesap-satir,.cs .dark .ist{font-size:15px}
-.hesap-satir .bag{color:var(--paper)}
+.cs .dark .ist{font-size:15px}
 .uyari{margin:0 0 22px;padding:14px 16px;border-radius:4px;background:var(--ink);color:var(--paper);font-size:16px;line-height:1.4}
 .lobiler{margin:0 0 34px;padding:0;list-style:none}
 .lobiler .bos{padding:0;color:#555;font-size:16px;line-height:1.5}
