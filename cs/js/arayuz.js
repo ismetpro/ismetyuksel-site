@@ -2,6 +2,7 @@
 // Oyun içi göstergeler: can, mermi, para, radar, satın alma, skor tablosu, bildirimler.
 
 import { S, SIRA, TURLER, BOMBALAR, ESYA, TAKIM, HARITALAR, BOTSEVIYE, sapma, slotu } from './silahlar.js';
+import { DOKUN } from './dokunma.js';
 
 const $ = i => document.getElementById(i), el = (t, c, m) => { const e = document.createElement(t); if (c) e.className = c; if (m !== undefined) e.textContent = m; return e; };
 const LISTE = SIRA.filter(k => k !== 'bicak');
@@ -12,7 +13,7 @@ const NEDEN = { sure: 'Süre doldu', bomba: 'Bomba patladı', imha: 'Bomba imha 
 export class Hud {
   constructor(ayar) { this.a = ayar; this.satinAcik = false; this.kategori = 'tufek'; this.o = null; this.ctx = $('radar').getContext('2d'); this.nis = $('nisan').getContext('2d'); $('h-akis').replaceChildren(); $('h-olum').replaceChildren(); this.mesajT = 0; this.sonHp = 100;
     for (const id of ['h-mesaj', 'h-is', 'h-satin', 'h-tablo', 'h-durbun', 'h-izle', 'h-ipucu']) $(id).hidden = true; $('h-yaz').hidden = true;
-    $('h-yaz').onsubmit = e => { e.preventDefault(); const v = $('h-yazi').value.trim().slice(0, 120); $('h-yazi').value = ''; $('h-yaz').hidden = true; if (v) this.sohbet?.(v); this.o?.kilitle(); }; $('h-yazi').onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') { $('h-yaz').hidden = true; this.o?.kilitle(); } };
+    $('h-yaz').onsubmit = e => { e.preventDefault(); const v = $('h-yazi').value.trim().slice(0, 120); $('h-yazi').value = ''; $('h-yaz').hidden = true; if (v) this.sohbet?.(v); this.o?.kilitle(); }; $('h-yazi').onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') { $('h-yaz').hidden = true; this.o?.kilitle(); } }; $('h-yazi').onblur = () => { if (DOKUN) $('h-yaz').hidden = true; };
     $('s-kapat').onclick = () => this.satin(false); $('s-hizli').onclick = () => this.hizliAl(); }
   yaziyor() { return !$('h-yaz').hidden; }
   acik() { return this.satinAcik || this.yaziyor() || !$('menu').hidden; }
@@ -33,7 +34,7 @@ export class Hud {
     const m = this.m; if (!m) return; const g = o.g, kal = m.kal - (t - o.macT); $('h-sure').textContent = m.faz === 'bomba' ? '' : m.faz === 'bekle' || m.faz === 'kapandi' ? '' : dk(kal); $('h-orta').classList.toggle('bomba', m.faz === 'bomba'); $('h-orta').classList.toggle('son', m.faz === 'canli' && kal < 11); $('h-alt').hidden = !canli; $('h-silahlar').hidden = !canli; for (const e of $('h-silahlar').children) e.classList.toggle('secili', +e.dataset.k === o.slot);
     if (canli) { const id = o.elde(), s = o.slot < 3 && o.ben.s[o.slot - 1]; $('h-mermi').hidden = !s; if (s) { const v = o.sarj[id] ?? s[1]; $('h-sarj').textContent = v; $('h-yedek').textContent = s[2]; $('h-sarj').classList.toggle('az', v <= S[id].sarj * .2); } $('h-ad').textContent = S[id]?.ad || (id === 'c4' ? 'C4 patlayıcı' : BOMBALAR[id.slice(1)]?.ad || ''); }
     // ipucu
-    let ip = ''; if (canli && m.faz === 'donma') ip = `Satın almak için B · ${dk(kal)}`; else if (canli && !o.is) { const c = m.c4; if (o.takim === 1 && c[0] === 'kurulu' && Math.hypot(c[1] - g.x, c[3] - g.z) < 1.5 && Math.abs(c[2] - g.y) < 1.5) ip = `İmha etmek için E basılı tut${o.ben.kit ? '' : ' (kitsiz 10 sn)'}`; else if (o.takim === 0 && o.ben.c4 && m.faz === 'canli' && this.sit?.some(s => Math.hypot(s.x - g.x, s.z - g.z) < 3.4 && Math.abs(s.y - g.y) < 1.6)) ip = 'Bombayı kurmak için E basılı tut'; else { const y = o.yakinSilah(); if (y && Math.hypot(y[2] - g.x, y[4] - g.z) < 1.9) ip = `${S[SIRA[y[1]]].ad} almak için E`; } } if (ip !== this.ip) { this.ip = ip; $('h-ipucu').textContent = ip; $('h-ipucu').hidden = !ip; }
+    let ip = '', ey = ''; if (canli && m.faz === 'donma') ip = DOKUN ? `Tur ${dk(kal)} sonra başlıyor` : `Satın almak için B · ${dk(kal)}`; else if (canli && !o.is) { const c = m.c4; if (o.takim === 1 && c[0] === 'kurulu' && Math.hypot(c[1] - g.x, c[3] - g.z) < 1.5 && Math.abs(c[2] - g.y) < 1.5) { ip = `İmha etmek için E basılı tut${o.ben.kit ? '' : ' (kitsiz 10 sn)'}`; ey = 'İmha et, basılı tut'; } else if (o.takim === 0 && o.ben.c4 && m.faz === 'canli' && this.sit?.some(s => Math.hypot(s.x - g.x, s.z - g.z) < 3.4 && Math.abs(s.y - g.y) < 1.6)) { ip = 'Bombayı kurmak için E basılı tut'; ey = 'Bombayı kur, basılı tut'; } else { const y = o.yakinSilah(); if (y && Math.hypot(y[2] - g.x, y[4] - g.z) < 1.9) { ip = `${S[SIRA[y[1]]].ad} almak için E`; ey = `${S[SIRA[y[1]]].ad} al`; } } } if (canli && o.is) ey = this.eylem; this.eylem = ey; if (DOKUN && ey) ip = ''; if (ip !== this.ip) { this.ip = ip; $('h-ipucu').textContent = ip; $('h-ipucu').hidden = !ip; }
     const iz = !canli && m.faz !== 'bekle' && o.id >= 0; $('h-izle').hidden = !iz; if (iz) { const k = t - o.olT < 2.4 && o.olT ? null : o.kisi.get(o.izle); $('h-izle').textContent = k ? `${k.ad} izleniyor · ${k.hp ?? ''} can` : o.katil >= 0 && o.olT ? `${o.kisi.get(o.katil)?.ad ?? ''} seni eledi` : ''; }
     if (this.mesajT && t > this.mesajT) { this.mesajT = 0; $('h-mesaj').hidden = true; } this.nisanCiz(o, t, canli, w); if (t > (this.radT || 0)) { this.radT = t + .04; this.radarCiz(o, t, canli); }
   }

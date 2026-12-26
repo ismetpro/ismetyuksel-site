@@ -14,9 +14,12 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const CERCEVE = new THREE.Matrix4().set(0, -1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, 0, 0, 0, 1);
 export const KALITE = { dusuk: { ad: 'Düşük', oran: .75, golge: 2048, canli: false, aniso: 2, son: false, doku: 1 }, orta: { ad: 'Orta', oran: 1, golge: 4096, canli: false, aniso: 4, son: false }, yuksek: { ad: 'Yüksek', oran: 1.5, golge: 4096, canli: true, aniso: 8, son: true } };
 
+/** telefon: çözünürlük ekran yoğunluğuna göre, dokular küçültülür (doku: en büyük kenar, yari: hepsi yarıya) */
+const MOBIL = { dusuk: { oran: 1.25, golge: 2048, canli: false, aniso: 1, son: false, doku: 512, yari: true }, orta: { oran: 1.6, golge: 2048, canli: false, aniso: 2, son: false, doku: 512 }, yuksek: { oran: 2, golge: 4096, canli: false, aniso: 4, son: true, doku: 1024 } };
+
 export class Gorsel {
-  constructor(tuval, kalite) {
-    this.tuval = tuval; this.k = KALITE[kalite] || KALITE.orta; const r = this.r = new THREE.WebGLRenderer({ canvas: tuval, antialias: !this.k.son, powerPreference: 'high-performance' });
+  constructor(tuval, kalite, mobil) {
+    const tablo = mobil ? MOBIL : KALITE; this.tuval = tuval; this.mobil = !!mobil; this.olcek = 1; this.k = tablo[kalite] || tablo.orta; const r = this.r = new THREE.WebGLRenderer({ canvas: tuval, antialias: !this.k.son, powerPreference: 'high-performance' });
     r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.autoClear = false; r.info.autoReset = false;
     this.sahne = new THREE.Scene(); this.kam = new THREE.PerspectiveCamera(74, 1, .05, 400); this.elKam = new THREE.PerspectiveCamera(56, 1, .01, 10); this.elKam.layers.set(1); this.sahne.add(this.kam, this.elKam); this.kam.rotation.order = 'YXZ';
     this.el = new THREE.Group(); this.sahne.add(this.el); this.elIc = new THREE.Group(); this.elIc.matrixAutoUpdate = false; this.elIc.matrix.copy(CERCEVE); this.el.add(this.elIc); this.harita = new THREE.Group(); this.sahne.add(this.harita); this.kisiler = new THREE.Group(); this.sahne.add(this.kisiler);
@@ -26,10 +29,20 @@ export class Gorsel {
     if (this.k.son) { const t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.bes = new EffectComposer(r, t); this.bes.addPass(new RenderPass(this.sahne, this.kam)); const e = new RenderPass(this.sahne, this.elKam); e.clear = false; e.clearDepth = true; this.elGecis = e; this.bes.addPass(e); this.isima = new UnrealBloomPass(new THREE.Vector2(4, 4), .28, .5, 1.1); this.bes.addPass(this.isima); this.bes.addPass(new OutputPass()); }
     this.boyut();
   }
-  boyut() { const w = innerWidth, h = innerHeight, o = Math.min(devicePixelRatio || 1, this.k.oran); this.r.setPixelRatio(o); this.r.setSize(w, h, false); if (this.bes) { this.bes.setPixelRatio(o); this.bes.setSize(w, h); } for (const k of [this.kam, this.elKam]) { k.aspect = w / h; k.updateProjectionMatrix(); } }
+  boyut() { const w = innerWidth, h = innerHeight, o = Math.min(devicePixelRatio || 1, this.k.oran) * this.olcek; this.r.setPixelRatio(o); this.r.setSize(w, h, false); if (this.bes) { this.bes.setPixelRatio(o); this.bes.setSize(w, h); } for (const k of [this.kam, this.elKam]) { k.aspect = w / h; k.updateProjectionMatrix(); } }
+
+  /** telefon yetişemiyorsa çözünürlüğü kısar; kısmak işe yaramıyorsa (örneğin güç tasarrufu 30 kareye sabitlediyse) geri alır */
+  uyarla(dt) {
+    const u = this.uy ??= { l: [], bekle: 150, once: 0, iyi: 0, tavan: 1, sabir: 30 }; if (u.bitti || !dt) return; if (u.bekle > 0) { u.bekle--; return; } if (u.l.push(dt) < 60) return; const o = u.l.sort((a, b) => a - b)[30], kur = k => { this.olcek = k; u.iyi = 0; u.bekle = 10; this.boyut(); }; u.l = [];   // ortanca: tek tük takılmalar sayılmaz
+    if (u.once) { const e = u.once; u.once = 0; if (o > e * .94) { u.bitti = true; return kur(u.eski); } }
+    if (o > 1 / 40 && this.olcek > .56) { u.once = o; u.eski = u.tavan = this.olcek; return kur(Math.max(.55, this.olcek * .84)); }
+    if (o > 1 / 56 || this.olcek >= 1) { u.iyi = 0; return; } u.iyi++; if (u.iyi > 8 && this.olcek * 1.1 < u.tavan) kur(Math.min(1, this.olcek * 1.1)); else if (u.iyi > u.sabir) { u.sabir *= 2; u.tavan = 1.2; kur(Math.min(1, this.olcek * 1.1)); }
+  }
 
   // ---------------------------------------------------------------- malzemeler
-  dokuAl(ad, renk) { return this.doku[ad] ??= (() => { const t = this.yuk.load(`${KOK}doku/${ad}.webp`, () => { this.bekleyen--; }, undefined, () => { this.bekleyen--; if (!t.yine) { t.yine = 1; setTimeout(() => this.yuk.load(`${KOK}doku/${ad}.webp?2`, y => { t.image = y.image; t.needsUpdate = true; }), 1500); } }); this.bekleyen = (this.bekleyen || 0) + 1; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.k.aniso; if (renk) t.colorSpace = THREE.SRGBColorSpace; return t; })(); }
+  /** küçültülmüş kopya: telefonda ekran belleği az */
+  kucult(i) { const k = this.k, w = Math.min(k.doku || 1e9, k.yari ? Math.max(256, i.width / 2) : i.width); if (!this.mobil || w >= i.width) return i; const c = document.createElement('canvas'); c.width = w; c.height = Math.max(1, Math.round(i.height * w / i.width)); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); return c; }
+  dokuAl(ad, renk) { return this.doku[ad] ??= (() => { const t = this.yuk.load(`${KOK}doku/${ad}.webp`, () => { t.image = this.kucult(t.image); this.bekleyen--; }, undefined, () => { this.bekleyen--; if (!t.yine) { t.yine = 1; setTimeout(() => this.yuk.load(`${KOK}doku/${ad}.webp?2`, y => { t.image = this.kucult(y.image); t.needsUpdate = true; }), 1500); } }); this.bekleyen = (this.bekleyen || 0) + 1; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.k.aniso; if (renk) t.colorSpace = THREE.SRGBColorSpace; return t; })(); }
   mat(ad) {
     if (this.mats[ad]) return this.mats[ad]; const p = this.tablo[ad] || { r: .7, c: [.4, .4, .4] }; let m;
     if (p.e !== undefined && p.c && !p.r) { m = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(...p.c), emissiveIntensity: Math.min(3.2, .7 + p.e * .28), roughness: 1 }); m.userData.isik = true; }
@@ -131,7 +144,7 @@ export class Gorsel {
 
   // ---------------------------------------------------------------- kare
   ciz(dt, elVar) {
-    this.efekt.adim(dt); this.elKam.position.copy(this.kam.position); this.elKam.quaternion.copy(this.kam.quaternion); this.elKam.updateMatrixWorld(); this.kam.updateMatrixWorld(); this.el.position.copy(this.kam.position); this.el.quaternion.copy(this.kam.quaternion); this.el.visible = elVar; if (this.gok) this.gok.position.copy(this.kam.position);
+    if (this.mobil) this.uyarla(dt); this.efekt.adim(dt); this.elKam.position.copy(this.kam.position); this.elKam.quaternion.copy(this.kam.quaternion); this.elKam.updateMatrixWorld(); this.kam.updateMatrixWorld(); this.el.position.copy(this.kam.position); this.el.quaternion.copy(this.kam.quaternion); this.el.visible = elVar; if (this.gok) this.gok.position.copy(this.kam.position);
     const r = this.r; r.info.reset(); if (this.k.canli || this.golgeSay > 0) { if (this.k.canli || this.golgeSay % 13 === 0) { this.kisiler.visible = this.k.canli; r.shadowMap.needsUpdate = true; if (!this.k.canli) { r.render(this.sahne, this.kam); this.kisiler.visible = true; } } this.golgeSay--; }
     if (this.bes) { this.elGecis.enabled = elVar; this.isima.strength = this.gece ? .5 : .16; this.bes.render(dt); } else { r.clear(); r.render(this.sahne, this.kam); if (elVar) { r.clearDepth(); r.render(this.sahne, this.elKam); } }
   }

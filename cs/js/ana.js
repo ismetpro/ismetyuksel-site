@@ -3,11 +3,14 @@
 
 import { Oda, Liste, ACIK, yeniKod, temizAd, temizKod } from './oda.js';
 import { HARITALAR, BOTSEVIYE } from './silahlar.js';
+import { DOKUN, tamEkran, tamEkranBirak, uyanik } from './dokunma.js';
 
 const $ = i => document.getElementById(i), el = (t, c, m) => { const e = document.createElement(t); if (c) e.className = c; if (m !== undefined) e.textContent = m; return e; };
 const oku = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } }, yaz = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* depolama kapalı */ } };
 const bekle = ms => new Promise(r => setTimeout(r, ms)), HEDEF = { 4: '4 tur', 7: '7 tur', 10: '10 tur', 13: '13 tur' }, RENK = ['#c6ff2e', '#ffffff', '#38e8ff', '#ff4fd8', '#ffd21f'];
-const ayar = Object.assign({ hassas: 1.6, ses: .7, kalite: 'orta', dinamik: true, renk: RENK[0], fov: 74 }, oku('cs-ayar', {}));
+/** dokunmatik ayarlardan önce kaydedilmiş telefonlarda grafik yeniden düşükten başlar */
+const eskiAyar = () => { const a = oku('cs-ayar', {}); if (DOKUN && a.dokHassas === undefined) delete a.kalite; return a; };
+const ayar = Object.assign({ hassas: 1.6, ses: .7, kalite: DOKUN ? 'dusuk' : 'orta', dinamik: true, renk: RENK[0], dokHassas: 1, yardim: true }, eskiAyar(), { fov: DOKUN ? 64 : 74 });
 const secim = Object.assign({ harita: 1, seviye: 5, hedef: 7 }, oku('cs-lobi', {}));
 const EKRAN = ['ana', 'lobi', 'yukle', 'oyun'];
 let liste = null, oda = null, lobi = null, yedek = null, oyun = null, hud = null, gorsel = null, sunucu = null, gecis = 0, nesil = 0, G = null; const dunyalar = {};
@@ -108,21 +111,21 @@ $('l-sv').oninput = e => degis({ seviye: +e.target.value });
 async function gizlilik(acik) { if (!!lobi.acik === acik || gizlilik.is) return; gizlilik.is = true; const o = oda; let kod = null; try { for (const k of acik ? ACIK : [yeniKod()]) if (await o.kapiAc(k, true)) { kod = k; break; } } catch { /* ağ yok */ } gizlilik.is = false; if (oda !== o) return; if (!kod) { sohbetYaz({ m: acik ? 'Açık lobi yerlerinin hepsi dolu.' : 'Lobi kapatılamadı, yeniden dene.' }); return; } o.kapiKapat(kod); o.kod = kod; degis({ acik, kod }); }
 $('l-davet').onclick = async e => { const u = `${location.origin}${location.pathname}#oda=${lobi.kod}`, d = e.currentTarget; try { await navigator.clipboard.writeText(u); d.textContent = 'Kopyalandı'; } catch { d.textContent = u; } setTimeout(() => { d.textContent = 'Davet bağlantısını kopyala'; }, 2500); };
 $('l-yaz').onsubmit = e => { e.preventDefault(); const v = $('l-yazi').value.trim(); $('l-yazi').value = ''; if (v) gonder({ t: 'sohbet', m: v }); };
-$('l-basla').onclick = () => { if (oda?.sahip && lobi.faz === 'lobi') { yedek = null; baslat(); } };
+$('l-basla').onclick = () => { if (oda?.sahip && lobi.faz === 'lobi') { tamEkran(); yedek = null; baslat(); } };
 
 // ================================================================ maç
 function baslat(devam) { lobi.faz = 'oyun'; oda.yay(lobi); oda.duyur(); macaGir(devam); }
 function yukleGoster(h, ne) { $('y-ad').textContent = HARITALAR[h]; $('y-resim').src = `veri/harita/${h}.webp`; $('y-ne').textContent = ne; $('y-bar').value = 0; ekran('yukle'); }
 /** oyun kodu lobideyken arkada iner */
-async function kodlar() { for (let i = 0; ; i++) try { return await Promise.all([import('./gorsel.js'), import('./oyun.js'), import('./arayuz.js'), import('./veri.js'), import('./poz.js'), import('./ses.js'), import('./mac.js')]); } catch (e) { if (i > 2) throw e; await bekle(700); } }
+async function kodlar() { for (let i = 0; ; i++) try { return await Promise.all([import('./gorsel.js?v=4'), import('./oyun.js?v=4'), import('./arayuz.js?v=4'), import('./veri.js'), import('./poz.js'), import('./ses.js'), import('./mac.js')]); } catch (e) { if (i > 2) throw e; await bekle(700); } }
 async function macaGir(devam) {
-  const n = G = ++gecis, L = lobi, o = oda; yukleGoster(L.harita, 'Harita yükleniyor…'); const bar = (v, m) => { if (G === n) { $('y-bar').value = v; if (m) $('y-ne').textContent = m; } };
+  const n = G = ++gecis, L = lobi, o = oda; uyanik(true); yukleGoster(L.harita, 'Harita yükleniyor…'); const bar = (v, m) => { if (G === n) { $('y-bar').value = v; if (m) $('y-ne').textContent = m; } };
   try {
     const [{ Gorsel }, { Oyun }, { Hud }, { haritaVeri, json }, { iskeletKur }, Ses] = await kodlar(); Ses.sesBaslat(); Ses.sesDuzey(ayar.ses);
     if (!macaGir.isk) { iskeletKur(await json('iskelet.json')); macaGir.isk = 1; } const d = dunyalar[L.harita] ??= await haritaVeri(L.harita, v => bar(v * .5)); if (G !== n) return;
-    bar(.55, 'Sahne kuruluyor…'); await bekle(30); if (!gorsel || gorsel.kalite !== ayar.kalite) { if (gorsel) { gorsel.r.dispose(); const c = $('tuval'), y = c.cloneNode(); c.replaceWith(y); } gorsel = new Gorsel($('tuval'), ayar.kalite); gorsel.kalite = ayar.kalite; } await gorsel.hazirla(); if (gorsel.haritaNo !== L.harita) { gorsel.haritaKur(d.h); gorsel.haritaNo = L.harita; } gorsel.boyut();
+    bar(.55, 'Sahne kuruluyor…'); await bekle(30); if (!gorsel || gorsel.kalite !== ayar.kalite) { if (gorsel) { gorsel.r.dispose(); const c = $('tuval'), y = c.cloneNode(); c.replaceWith(y); } gorsel = new Gorsel($('tuval'), ayar.kalite, DOKUN); gorsel.kalite = ayar.kalite; } await gorsel.hazirla(); if (gorsel.haritaNo !== L.harita) { gorsel.haritaKur(d.h); gorsel.haritaNo = L.harita; } gorsel.boyut();
     const top = Math.max(1, gorsel.bekleyen || 0), son = simdi() + 15; while (gorsel.bekleyen > 0 && simdi() < son && G === n) { bar(.6 + .35 * (1 - gorsel.bekleyen / top), 'Dokular yükleniyor…'); await bekle(80); } if (G !== n) return;
-    hud = new Hud(ayar); hud.sohbet = m => gonder({ t: 'sohbet', m }); hud.radarKur(d, ['SITE_A', 'SITE_B'].map(k => { const [x, y] = d.pts[k], i = d.ag.yakin(x, 0, -y); return { ad: k[5], x: d.ag.x[i], y: d.ag.y[i], z: d.ag.z[i] }; }));
+    hud = new Hud(ayar); hud.tek = !!L.tek; hud.sohbet = m => gonder({ t: 'sohbet', m }); hud.radarKur(d, ['SITE_A', 'SITE_B'].map(k => { const [x, y] = d.pts[k], i = d.ag.yakin(x, 0, -y); return { ad: k[5], x: d.ag.x[i], y: d.ag.y[i], z: d.ag.z[i] }; }));
     oyun = new Oyun({ gorsel, dunya: d, hud, ayar, gonder, yerel: o.sahip }); const g = oyun.gelen.bind(oyun); let acildi = false, yazildi = false; oyun.gelen = m => { g(m); if (m.t === 'dog' && !acildi) { acildi = true; ekran('oyun'); gorsel.boyut(); } if (m.t === 'mac' && (m.faz === 'bitti') && !yazildi) { yazildi = true; bitti(m); } };
     bar(1, L.o.length > 1 ? 'Öteki oyuncular bekleniyor…' : 'Başlıyor…'); if (o.sahip) { const { Mac } = await import('./mac.js'); if (G !== n) return; sunucu = new Sunucu(Mac, d, devam); } gonder({ t: 'hazir' }); dongu(n);
   } catch (e) { console.error(e); if (G === n) ayril('Maç yüklenemedi. Sayfayı yenileyip yeniden dene.'); }
@@ -134,7 +137,7 @@ function bitti(m) {
   const b = m.o.find(q => q[0] === oyun.id); if (!b) return; const k = m.kz === b[2], i = oku(istK(), { mac: 0, gal: 0, k: 0, ol: 0 }); yaz(istK(), { mac: i.mac + 1, gal: i.gal + (k ? 1 : 0), k: i.k + b[6], ol: i.ol + b[7] });
   setTimeout(() => { if (!oyun) return; hud.mesaj(k ? 'Maçı kazandınız' : 'Maçı kaybettiniz', 'Birazdan lobiye dönülecek', 12); $('h-mesaj').className = k ? 'iyi' : 'kotu'; hud.tablo(true); }, 2500);
 }
-function macKapat() { G = null; gecis++; sunucu?.kapat(); sunucu = null; oyun?.kapat(); oyun = null; for (const i of ['menu', 'h-satin', 'h-tablo', 'h-yaz']) $(i).hidden = true; }
+function macKapat() { G = null; gecis++; sunucu?.kapat(); sunucu = null; if (oyun) { oyun.kapat(); tamEkranBirak(); } oyun = null; uyanik(false); for (const i of ['menu', 'h-satin', 'h-tablo', 'h-yaz']) $(i).hidden = true; }
 
 /** Lobi sahibinde maçı döndürür. Sekme arkada kalsa da işçi saatiyle sürer. */
 class Sunucu {
@@ -155,11 +158,11 @@ class Sunucu {
 }
 
 // ---------------------------------------------------------------- menü
-const ayarYaz = () => { yaz('cs-ayar', ayar); $('m-hassasy').textContent = ayar.hassas.toFixed(2).replace('.', ','); $('m-sesy').textContent = '%' + Math.round(ayar.ses * 100); for (const b of $('m-renk').children) b.setAttribute('aria-pressed', b.dataset.v === ayar.renk); };
-$('m-hassas').value = ayar.hassas; $('m-ses').value = ayar.ses; $('m-kalite').value = ayar.kalite; $('m-dinamik').value = ayar.dinamik ? '1' : '';
-$('m-hassas').oninput = e => { ayar.hassas = +e.target.value; ayarYaz(); }; $('m-ses').oninput = async e => { ayar.ses = +e.target.value; ayarYaz(); (await import('./ses.js')).sesDuzey(ayar.ses); }; $('m-kalite').onchange = e => { ayar.kalite = e.target.value; $('m-not').hidden = false; ayarYaz(); }; $('m-dinamik').onchange = e => { ayar.dinamik = !!e.target.value; ayarYaz(); };
+const ayarYaz = () => { yaz('cs-ayar', ayar); $('m-hassasy').textContent = ayar.hassas.toFixed(2).replace('.', ','); $('m-doky').textContent = ayar.dokHassas.toFixed(2).replace('.', ','); $('m-sesy').textContent = '%' + Math.round(ayar.ses * 100); for (const b of $('m-renk').children) b.setAttribute('aria-pressed', b.dataset.v === ayar.renk); };
+$('m-hassas').value = ayar.hassas; $('m-dok').value = ayar.dokHassas; $('m-yardim').value = ayar.yardim ? '1' : ''; $('m-ses').value = ayar.ses; $('m-kalite').value = ayar.kalite; $('m-dinamik').value = ayar.dinamik ? '1' : '';
+$('m-hassas').oninput = e => { ayar.hassas = +e.target.value; ayarYaz(); }; $('m-dok').oninput = e => { ayar.dokHassas = +e.target.value; ayarYaz(); }; $('m-yardim').onchange = e => { ayar.yardim = !!e.target.value; ayarYaz(); }; $('m-ses').oninput = async e => { ayar.ses = +e.target.value; ayarYaz(); (await import('./ses.js')).sesDuzey(ayar.ses); }; $('m-kalite').onchange = e => { ayar.kalite = e.target.value; $('m-not').hidden = false; ayarYaz(); }; $('m-dinamik').onchange = e => { ayar.dinamik = !!e.target.value; ayarYaz(); };
 ['Limon', 'Beyaz', 'Camgöbeği', 'Pembe', 'Sarı'].forEach((ad, i) => { const b = el('button'); b.type = 'button'; b.dataset.v = RENK[i]; b.style.background = RENK[i]; b.setAttribute('aria-label', ad); b.onclick = () => { ayar.renk = RENK[i]; ayarYaz(); }; $('m-renk').append(b); }); ayarYaz();
-$('m-devam').onclick = () => hud?.menu(false); $('m-cik').onclick = () => ayril();
+$('m-devam').onclick = () => { tamEkran(); hud?.menu(false); }; $('m-cik').onclick = $('h-cevir-cik').onclick = () => ayril();
 addEventListener('pagehide', () => oda?.kapat());
 addEventListener('hashchange', () => { if (ekran.su === 'ana') ana(); });
 

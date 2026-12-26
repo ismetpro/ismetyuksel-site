@@ -2,13 +2,13 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0a">
   <meta name="description" content="Tarayıcıda 3v3 takım oyunu. Lobi kur, arkadaşlarını çağır, boş yerleri botlar doldursun.">
   <title>CS | İsmet Yüksel</title>
   <link rel="icon" href="../icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../style.css?v=8">
-  <link rel="stylesheet" href="stil.css?v=2">
+  <link rel="stylesheet" href="stil.css?v=3">
   <script type="importmap">{"imports":{"three":"../lib/three/build/three.module.js","three/addons/":"../lib/three/examples/jsm/"}}</script>
 </head>
 <body>
@@ -20,7 +20,6 @@
       <p id="a-ist" class="ist"></p>
     </div>
     <div class="light">
-      <p class="uyari dokun">Oynamak için klavye ve fare gerekir. Telefon ve tablette maça girilse de oynanamaz.</p>
       <p id="a-uyari" class="uyari" role="alert" hidden></p>
       <h2>Açık lobiler</h2>
       <ul id="a-liste" class="lobiler" aria-live="polite"></ul>
@@ -54,13 +53,20 @@
   <main id="e-yukle" hidden>
     <img id="y-resim" alt="">
     <div><h2 id="y-ad"></h2><p id="y-ne" aria-live="polite"></p><progress id="y-bar" max="1" value="0"></progress>
-    <dl class="tuslar"><div><dt>W A S D</dt><dd>Hareket</dd></div><div><dt>Shift</dt><dd>Sessiz yürü</dd></div><div><dt>Ctrl / C</dt><dd>Eğil</dd></div><div><dt>Boşluk</dt><dd>Zıpla</dd></div><div><dt>B</dt><dd>Satın al</dd></div><div><dt>R</dt><dd>Doldur</dd></div><div><dt>E</dt><dd>Bomba kur, imha et, silah al</dd></div><div><dt>1–5</dt><dd>Silah seç</dd></div><div><dt>Sağ tık</dt><dd>Dürbün</dd></div><div><dt>G</dt><dd>Silahı bırak</dd></div><div><dt>Tab</dt><dd>Skor tablosu</dd></div><div><dt>Y</dt><dd>Sohbet</dd></div></dl></div>
+    <dl class="tuslar yalniz-dokun"><div><dt>Sol başparmak</dt><dd>Yürü; azıcık itersen sessiz yürürsün</dd></div><div><dt>Sağ başparmak</dt><dd>Etrafa bak</dd></div><div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v5M12 17v5M2 12h5M17 12h5M12 11.5v1"/></svg>Ateş</dt><dd>Basılı tutup kaydırınca nişan da alır</dd></div><div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.4 15.4 21 21M10.5 8v5M8 10.5h5"/></svg>Dürbün</dt><dd>Yalnız dürbünlü silahlarda</dd></div><div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l7-7 7 7M5 20l7-7 7 7"/></svg>Zıpla</dt></div><div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l7 7 7-7M5 11l7 7 7-7"/></svg>Eğil</dt><dd>Yeniden dokununca kalkarsın</dd></div><div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg>Doldur</dt></div><div><dt>Silah kutuları</dt><dd>Dokunup silah ya da bomba seç</dd></div></dl>
+    <dl class="tuslar yalniz-fare"><div><dt>W A S D</dt><dd>Hareket</dd></div><div><dt>Shift</dt><dd>Sessiz yürü</dd></div><div><dt>Ctrl / C</dt><dd>Eğil</dd></div><div><dt>Boşluk</dt><dd>Zıpla</dd></div><div><dt>B</dt><dd>Satın al</dd></div><div><dt>R</dt><dd>Doldur</dd></div><div><dt>E</dt><dd>Bomba kur, imha et, silah al</dd></div><div><dt>1–5</dt><dd>Silah seç</dd></div><div><dt>Sağ tık</dt><dd>Dürbün</dd></div><div><dt>G</dt><dd>Silahı bırak</dd></div><div><dt>Tab</dt><dd>Skor tablosu</dd></div><div><dt>Y</dt><dd>Sohbet</dd></div></dl></div>
   </main>
 
   <!-- oyun -->
   <div id="e-oyun" hidden>
     <canvas id="tuval"></canvas>
     <div id="h-sis"></div><div id="h-kan"></div><div id="h-durbun" hidden><i></i></div>
+    <div id="dokun" hidden>
+      <div id="d-cubuk"><i></i></div>
+      <div id="d-ust"><button type="button" id="d-sohbet" data-tik aria-label="Sohbet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg></button><button type="button" id="d-skor" data-tik aria-label="Skor tablosu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg></button><button type="button" id="d-menu" data-tik aria-label="Menü"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></div>
+      <button type="button" id="d-satin" data-tik hidden>Satın al</button><button type="button" id="d-kullan" hidden></button>
+      <button type="button" id="d-durbun" aria-label="Dürbün" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.4 15.4 21 21M10.5 8v5M8 10.5h5"/></svg><span>Kısa at</span></button><button type="button" id="d-ates" aria-label="Ateş"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v5M12 17v5M2 12h5M17 12h5M12 11.5v1"/></svg></button><button type="button" id="d-zipla" aria-label="Zıpla"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l7-7 7 7M5 20l7-7 7 7"/></svg></button><button type="button" id="d-egil" aria-label="Eğil" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l7 7 7-7M5 11l7 7 7-7"/></svg></button><button type="button" id="d-doldur" aria-label="Şarjör değiştir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg></button>
+    </div>
     <canvas id="nisan" width="260" height="260"></canvas><div id="h-yonler"></div>
     <div class="ust-sol"><canvas id="radar" width="200" height="200"></canvas><strong id="h-para"></strong></div>
     <div id="h-ust"><div id="h-k0" class="kisiler t0"></div><b id="h-s0" class="t0">0</b><div id="h-orta"><span id="h-sure"></span><small id="h-tur"></small></div><b id="h-s1" class="t1">0</b><div id="h-k1" class="kisiler t1"></div></div>
@@ -74,12 +80,14 @@
     <div id="h-kor"></div>
     <form id="h-yaz" hidden><input id="h-yazi" maxlength="120" autocomplete="off" placeholder="Mesaj yaz, Enter ile gönder" aria-label="Mesaj"></form>
     <section id="h-tablo" hidden><p id="t-baslik"></p><table id="t-0" class="t0"></table><table id="t-1" class="t1"></table></section>
-    <section id="h-satin" hidden aria-label="Satın al"><header><h2>Satın al</h2><strong id="s-para"></strong><button type="button" id="s-hizli" class="ince">Hızlı al</button><button type="button" id="s-kapat" class="ince">Kapat (B)</button></header><nav id="s-kat"></nav><div id="s-liste"></div><aside id="s-bilgi"></aside></section>
+    <section id="h-satin" hidden aria-label="Satın al"><header><h2>Satın al</h2><strong id="s-para"></strong><button type="button" id="s-hizli" class="ince">Hızlı al</button><button type="button" id="s-kapat" class="ince">Kapat<span class="yalniz-fare"> (B)</span></button></header><nav id="s-kat"></nav><div id="s-liste"></div><aside id="s-bilgi"></aside></section>
     <p id="h-tikla" hidden>Oynamak için tıkla</p>
     <section id="menu" hidden><div>
       <h2>Menü</h2><button type="button" id="m-devam" class="buyuk">Oyuna dön</button>
       <div class="ayarlar">
-        <label for="m-hassas">Fare hassasiyeti <output id="m-hassasy"></output></label><input type="range" id="m-hassas" min="0.2" max="6" step="0.05">
+        <label for="m-dok" class="yalniz-dokun">Bakış hassasiyeti <output id="m-doky"></output></label><input type="range" id="m-dok" class="yalniz-dokun" min="0.3" max="2.5" step="0.05">
+        <label for="m-yardim" class="yalniz-dokun">Nişan yardımı</label><select id="m-yardim" class="yalniz-dokun"><option value="1">Açık</option><option value="">Kapalı</option></select>
+        <label for="m-hassas" class="yalniz-fare">Fare hassasiyeti <output id="m-hassasy"></output></label><input type="range" id="m-hassas" class="yalniz-fare" min="0.2" max="6" step="0.05">
         <label for="m-ses">Ses <output id="m-sesy"></output></label><input type="range" id="m-ses" min="0" max="1" step="0.05">
         <label for="m-kalite">Grafik</label><select id="m-kalite"><option value="dusuk">Düşük</option><option value="orta">Orta</option><option value="yuksek">Yüksek</option></select>
         <label for="m-dinamik">Nişangah</label><select id="m-dinamik"><option value="1">Hareketle açılır</option><option value="">Sabit</option></select>
@@ -88,7 +96,8 @@
       <p id="m-not" hidden>Grafik değişikliği sonraki maçta uygulanır.</p>
       <button type="button" id="m-cik" class="ince">Maçtan ayrıl</button>
     </div></section>
+    <section id="h-cevir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18v10H3zM8 5a6 6 0 0 1 8 0M16 2v3h-3"/></svg><h2>Telefonu yan çevir</h2><p>Oyun yatay ekranda oynanır. Ekran dönmüyorsa telefonun döndürme kilidini kapat.</p><button type="button" id="h-cevir-cik" class="ince">Maçtan ayrıl</button></section>
   </div>
-  <script type="module" src="js/ana.js?v=3"></script>
+  <script type="module" src="js/ana.js?v=4"></script>
 </body>
 </html>

@@ -7,6 +7,7 @@ import { yeniGovde, adim, gozY, BIRIM } from './hareket.js';
 import { poz, kollar, don, yaz, uyg } from './poz.js';
 import { bombaAdim } from './mac.js';
 import { cal, dinle, cinla } from './ses.js';
+import { DOKUN, Dokunma } from './dokunma.js';
 
 const simdi = () => performance.now() / 1000, yumus = (a, b, t) => a + (b - a) * t, aci = a => { a %= 6.283185; return a > Math.PI ? a - 6.283185 : a < -Math.PI ? a + 6.283185 : a; }, yak = (v, h, hiz, dt) => h + (v - h) * Math.exp(-hiz * dt);
 const M4 = () => new THREE.Matrix4(), carp3 = (a, b) => { const r = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r.push(a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]); return r; };
@@ -14,22 +15,26 @@ const M4 = () => new THREE.Matrix4(), carp3 = (a, b) => { const r = []; for (let
 export class Oyun {
   constructor({ gorsel, dunya, hud, ayar, gonder, yerel }) {
     Object.assign(this, { v: gorsel, d: dunya, hud, a: ayar, gonder, yerel }); this.K = dunya.kati; gorsel.kati = this.K; this.g = yeniGovde(); this.kisi = new Map(); this.kare_ = []; this.ofs = null; this.ben = null; this.id = -1; this.dv = -1; this.tus = new Set(); this.fare = [0, 0, 0]; this.slot = 2; this.atis = 0; this.sonAtis = -9; this.hazir = 0; this.dolB = 0; this.dolS = 0; this.zoom = 0; this.tepG = [0, 0]; this.vur = 0; this.sal = [0, 0]; this.sarj = {}; this.birikim = 0; this.sonK = 0; this.esk = null; this.ele = null; this.eleler = new Map(); this.yerde = new Map(); this.uc = new Map(); this.korT = 0; this.korS = 0; this.mac = null; this.faz = 'bekle'; this.olT = 0; this.izle = null; this.cekT = 0; this.adimT = 0; this.sisler = []; this.radar = new Map(); this.sarsinti = 0; this.gorT = 0; this.bobA = 0; this.kisiFaz = 0; this.yarT = -9;
-    this.baglar();
+    this.baglar(); this.dok = DOKUN ? new Dokunma(this) : null;
   }
 
   // ================================================================ girdi
   baglar() {
     const s = this.sinyal = new AbortController(), o = { signal: s.signal }, t = this.v.tuval;
     addEventListener('keydown', e => { if (this.hud.yaziyor()) return; const k = e.code; if (['Tab', 'Space', 'AltLeft', 'F1', 'F3'].includes(k) || (e.ctrlKey && k !== 'KeyC' && this.kilit())) e.preventDefault(); if (e.repeat) return; this.tus.add(k); this.bas(k); }, o);
-    addEventListener('keyup', e => { this.tus.delete(e.code); if (e.code === 'Tab') this.hud.tablo(false); if (e.code === 'KeyE' || e.code === 'KeyF') this.kul(false); }, o); addEventListener('blur', () => { this.tus.clear(); this.fare = [0, 0, 0]; this.kul(false); this.hud.tablo(false); }, o);
-    addEventListener('mousemove', e => { if (!this.kilit()) return; if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return; const h = this.a.hassas * .00038 * (this.zoom ? S[this.elde()].zoom[this.zoom - 1] / 74 : 1); if (this.canli()) { this.g.yaw = aci(this.g.yaw - e.movementX * h); this.g.pitch = Math.max(-1.55, Math.min(1.55, this.g.pitch - e.movementY * h)); this.sal[0] += e.movementX * .012; this.sal[1] += e.movementY * .012; } else { this.izYaw = (this.izYaw || 0) - e.movementX * h; this.izPitch = Math.max(-.6, Math.min(1.1, (this.izPitch ?? .25) + e.movementY * h)); } }, o);
-    t.addEventListener('mousedown', e => { if (!this.kilit()) { if (!this.hud.acik()) this.kilitle(); return; } this.fare[e.button] = 1; this.tetik = e.button; if (e.button === 2) this.sag(); if (e.button === 0) this.tikT = simdi(); if (!this.canli() && e.button === 0) this.izleSonraki(); }, o);
-    addEventListener('mouseup', e => { const v = this.fare[e.button]; this.fare[e.button] = 0; if (v && this.slot === 4 && this.pim) this.birak(e.button); if (e.button === 0 && this.slot === 5) this.kul(false); }, o); t.addEventListener('contextmenu', e => e.preventDefault(), o);
+    addEventListener('keyup', e => { this.tus.delete(e.code); if (e.code === 'Tab') this.hud.tablo(false); if (e.code === 'KeyE' || e.code === 'KeyF') this.kul(false); }, o); addEventListener('blur', () => { this.tus.clear(); this.fare = [0, 0, 0]; this.kul(false); this.hud.tablo(false); this.dok?.birak(); }, o);
+    addEventListener('mousemove', e => { if (!this.kilit() || (this.dok && !document.pointerLockElement)) return; if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return; this.bak(e.movementX, e.movementY, this.a.hassas * .00038 * (this.zoom ? S[this.elde()].zoom[this.zoom - 1] / 74 : 1)); }, o);
+    t.addEventListener('mousedown', e => { if (!this.kilit()) { if (!this.hud.acik()) this.kilitle(); return; } this.basFare(e.button); if (e.button === 2) this.sag(); if (!this.canli() && e.button === 0) this.izleSonraki(); }, o);
+    addEventListener('mouseup', e => { if (this.fare[e.button] && !this.dok?.p.size) this.cekFare(e.button); }, o); t.addEventListener('contextmenu', e => e.preventDefault(), o);
     addEventListener('wheel', e => { if (!this.kilit() || !this.canli()) return; const l = [1, 2, 3, 4, 5].filter(k => this.var_(k)), i = l.indexOf(this.slot), n = l[(i + (e.deltaY > 0 ? 1 : l.length - 1)) % l.length]; this.sec(n); }, { ...o, passive: true });
     document.addEventListener('pointerlockchange', () => { if (!this.kilit()) { this.tus.clear(); this.fare = [0, 0, 0]; if (!this.hud.acik() && !this.sinyal.signal.aborted) this.hud.menu(true); } }, o); addEventListener('resize', () => this.v.boyut(), o);
   }
-  kilit() { return document.pointerLockElement === this.v.tuval || this.sahteKilit || (!!this.serbest && !this.hud.acik()); }
-  kilitle() { if (this.sahteKilit) return; const p = this.v.tuval.requestPointerLock?.({ unadjustedMovement: true }); p?.catch?.(() => this.v.tuval.requestPointerLock()?.catch?.(e => { if (['WrongDocumentError', 'NotSupportedError'].includes(e.name)) this.serbest = true; })); }   // serbest: fare kilidi olmayan ortamda imleç hareketiyle bakılır
+  basFare(d) { this.fare[d] = 1; if (d === 0) this.tikT = simdi(); }
+  cekFare(d) { const v = this.fare[d]; this.fare[d] = 0; if (v && this.slot === 4 && this.pim) this.birak(d); if (d === 0 && this.slot === 5) this.kul(false); }
+  /** bakışı piksel kadar çevirir; h: piksel başına açı */
+  bak(dx, dy, h) { if (this.canli()) { this.g.yaw = aci(this.g.yaw - dx * h); this.g.pitch = Math.max(-1.55, Math.min(1.55, this.g.pitch - dy * h)); this.sal[0] += dx * .012; this.sal[1] += dy * .012; } else { this.izYaw = (this.izYaw || 0) - dx * h; this.izPitch = Math.max(-.6, Math.min(1.1, (this.izPitch ?? .25) + dy * h)); } }
+  kilit() { return document.pointerLockElement === this.v.tuval || this.sahteKilit || (!!(this.serbest || this.dok) && !this.hud.acik()); }
+  kilitle() { if (this.sahteKilit || this.dok) return; const p = this.v.tuval.requestPointerLock?.({ unadjustedMovement: true }); p?.catch?.(() => this.v.tuval.requestPointerLock()?.catch?.(e => { if (['WrongDocumentError', 'NotSupportedError'].includes(e.name)) this.serbest = true; })); }   // serbest: fare kilidi olmayan ortamda imleç hareketiyle bakılır
   canli() { return !!this.ben?.sag && this.id >= 0; }
   bas(k) {
     if (k === 'Tab') return this.hud.tablo(true); if (k === 'Escape') { this.serbest = false; return this.hud.satinAcik ? this.hud.satin(false) : this.hud.menu(true); } if (this.hud.menuAcik()) return; if (k === 'KeyB') return this.hud.satin(); if (k === 'KeyY' || k === 'KeyT') return this.hud.yaz(); if (k === 'KeyM') return this.hud.menu(true); if (this.hud.satinAcik && /^Digit/.test(k)) return this.hud.satinTus(+k.slice(5));
@@ -53,7 +58,7 @@ export class Oyun {
   // ================================================================ ağdan gelen
   gelen(m) {
     if (m.t === 's') this.anlik(m); else if (m.t === 'o') for (const e of m.e) this.olay(e, m.z); else if (m.t === 'mac') this.macAl(m); else if (m.t === 'ben') this.benAl(m);
-    else if (m.t === 'dog') { const g = this.g; this.id = m.id; this.dv = m.dv; Object.assign(g, yeniGovde(m.p[0], m.p[1], m.p[2], m.p[3])); g.pitch = m.p[4] || 0; this.olT = 0; this.izle = null; this.zoom = 0; this.dolB = 0; this.tepG = [0, 0]; this.atis = 0; this.sarj = {}; this.sonK = 0; }
+    else if (m.t === 'dog') { const g = this.g; this.id = m.id; this.dv = m.dv; Object.assign(g, yeniGovde(m.p[0], m.p[1], m.p[2], m.p[3])); g.pitch = m.p[4] || 0; this.olT = 0; this.izle = null; this.zoom = 0; this.dolB = 0; this.tepG = [0, 0]; this.atis = 0; this.sarj = {}; this.sonK = 0; this.dok?.yeni(); }
     else if (m.t === 'vur') { cal(m.ol ? 'oldur' : m.b === 'kafa' ? 'kafa' : 'vur', { g: m.ol ? .5 : .42 }); this.hud.isaret(m.ol, m.b === 'kafa'); }
     else if (m.t === 'yara') { cal('yara', { g: .8 }); this.yarT = simdi(); this.g.yavas = Math.max(this.g.yavas, m.yv || 0); this.sarsinti = Math.min(1, this.sarsinti + m.h / 60); if (m.k) this.hud.yon(Math.atan2(-(m.k[0] - this.g.x), -(m.k[2] - this.g.z)), m.h); }
     else if (m.t === 'kor') { this.korS = m.s; this.korT = simdi(); if (m.s > 1) cinla(m.s); } else if (m.t === 'aldi') cal('al', { g: .5 });
@@ -106,9 +111,9 @@ export class Oyun {
 
   // ================================================================ kare
   kare(dt) {
-    const t = simdi(), g = this.g, canli = this.canli(), T = this.tus, kapali = this.hud.yaziyor() || this.hud.menuAcik(), w = S[this.elde()], v = this.v;
+    const t = simdi(), g = this.g, canli = this.canli(), T = this.tus, kapali = this.hud.yaziyor() || this.hud.menuAcik(), w = S[this.elde()], v = this.v, D = this.dok; D?.kare(dt, t, canli, w);
     if (canli) {
-      const tu = k => !kapali && T.has(k); this.yuru = tu('ShiftLeft'); const G = { ileri: tu('KeyW') - tu('KeyS'), yan: tu('KeyD') - tu('KeyA'), zipla: tu('Space'), egil: tu('ControlLeft') || tu('KeyC'), yuru: this.yuru, donuk: this.faz === 'donma' || !!this.is }; if (this.is) G.egil = true; const hiz = (w?.hiz || 245) * (this.zoom ? w.id === 'SNP_AWM' ? .5 : .62 : 1);
+      const tu = k => !kapali && T.has(k); this.yuru = tu('ShiftLeft') || !!D?.yavas; const G = { ileri: tu('KeyW') - tu('KeyS') + (D?.ileri || 0), yan: tu('KeyD') - tu('KeyA') + (D?.yan || 0), zipla: tu('Space'), egil: tu('ControlLeft') || tu('KeyC') || !!D?.egil, yuru: this.yuru, donuk: this.faz === 'donma' || !!this.is }; if (this.is) G.egil = true; const hiz = (w?.hiz || 245) * (this.zoom ? w.id === 'SNP_AWM' ? .5 : .62 : 1);
       this.birikim = Math.min(.12, this.birikim + dt); while (this.birikim >= 1 / 64) { this.birikim -= 1 / 64; this.esk = [g.x, g.y, g.z]; const dus = g.yer; adim(g, G, 1 / 64, this.K, hiz, this.d.ag.sinir); if (G.zipla && !g.yer) T.delete('Space'); if (g.dustu > 3) { cal('dus', { g: Math.min(.8, g.dustu / 14) }); this.inis = Math.min(1, g.dustu / 12); } if (g.adim > (this.yuru || g.egik > .5 ? 1.5 : 1.95)) { g.adim = 0; if (!this.yuru && g.egik < .5) cal('adim' + (Math.random() * 4 | 0), { g: .28 }); } }
       if (this.slot === 5) this.kul(!!this.fare[0] || T.has('KeyE')); else if (this.slot === 4) { if ((this.fare[0] || this.fare[2]) && !this.pim && t > this.hazir && this.faz !== 'donma') { this.pim = t; cal('bos', { g: .5, hiz: .7 }); } if (this.pim && this.birT != null) this.birak(this.birT); } else this.ates(t);
       if (this.dolB && t - this.dolB > this.dolS + .6) this.dolB = 0; this.kYolla(t);
@@ -163,5 +168,5 @@ export class Oyun {
   ucanlar(dt) { for (const e of this.eleler.values()) { if (!e.dur) { e.t += dt; let k = dt; while (k > 0) { const a = Math.min(k, 1 / 64); if (bombaAdim(e.b, a, this.K) && e.tur !== 'rk' && Math.hypot(e.b.vx, e.b.vy, e.b.vz) > .8) cal('sek', { p: [e.b.x, e.b.y, e.b.z], g: .7, r: 4 }); k -= a; } e.r += dt * Math.min(9, Math.hypot(e.b.vx, e.b.vy, e.b.vz)) * 1.4; } e.m.matrix.makeRotationFromEuler(new THREE.Euler(e.r, e.r * .6, e.dur || e.b.dur ? Math.PI / 2 : e.r * .3)).multiply(M4().makeTranslation(.045, .075, 0)); e.m.matrix.setPosition(e.b.x, e.b.y, e.b.z); e.m.matrixWorldNeedsUpdate = true; if (e.tur === 'rk') this.v.efekt.at({ x: e.b.x, y: e.b.y, z: e.b.z, s: .1, s2: .5, o: .8, r: [.4, .4, .4], a: .4 }); } }
   /** radar: takımın gördüğü rakipler */
   gorenler(t) { for (const q of this.kisi.values()) { if (!q.p || !q.sag || q.takim === this.takim) continue; for (const a of this.kisi.values()) { if (a.takim !== this.takim || !a.sag || !a.p) continue; const p = a.id === this.id ? [this.g.x, this.g.y, this.g.z, this.g.yaw] : a.p, dx = q.p[0] - p[0], dz = q.p[2] - p[2]; if (Math.abs(aci(Math.atan2(-dx, -dz) - p[3])) < .85 && this.K.acik(p[0], p[1] + 1.5, p[2], q.p[0], q.p[1] + 1.4, q.p[2])) { this.radar.set(q.id, t); break; } } if (t - q.atT < .4) this.radar.set(q.id, t); } }
-  kapat() { this.sinyal.abort(); if (document.pointerLockElement) document.exitPointerLock(); for (const q of this.kisi.values()) { q.m?.removeFromParent(); q.sil?.removeFromParent(); } for (const s of this.yerde.values()) s.removeFromParent(); for (const s of this.eleler.values()) s.m.removeFromParent(); this.c4M?.removeFromParent(); this.ele?.removeFromParent(); this.flasM?.removeFromParent(); this.v.elKur(null); this.v.efekt.temizle(); }
+  kapat() { this.dok?.kapat(); this.sinyal.abort(); if (document.pointerLockElement) document.exitPointerLock(); for (const q of this.kisi.values()) { q.m?.removeFromParent(); q.sil?.removeFromParent(); } for (const s of this.yerde.values()) s.removeFromParent(); for (const s of this.eleler.values()) s.m.removeFromParent(); this.c4M?.removeFromParent(); this.ele?.removeFromParent(); this.flasM?.removeFromParent(); this.v.elKur(null); this.v.efekt.temizle(); }
 }
