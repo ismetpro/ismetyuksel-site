@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="description" content="Tarayıcıda 3v3 takım oyunu. Lobi kur, arkadaşlarını çağır, boş yerleri botlar doldursun.">
+  <title>CS | İsmet Yüksel</title>
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css?v=8">
+  <link rel="stylesheet" href="stil.css?v=2">
+  <script type="importmap">{"imports":{"three":"../lib/three/build/three.module.js","three/addons/":"../lib/three/examples/jsm/"}}</script>
+</head>
+<body>
+  <!-- lobi listesi -->
+  <main class="cs split iki" id="e-ana" hidden>
+    <div class="dark">
+      <a class="back" href="../">Ana sayfa</a><h1>CS</h1>
+      <div class="kim"><label for="a-ad">Oyundaki adın</label><input id="a-ad" maxlength="14" autocomplete="nickname" spellcheck="false"></div>
+      <p id="a-ist" class="ist"></p>
+    </div>
+    <div class="light">
+      <p class="uyari dokun">Oynamak için klavye ve fare gerekir. Telefon ve tablette maça girilse de oynanamaz.</p>
+      <p id="a-uyari" class="uyari" role="alert" hidden></p>
+      <h2>Açık lobiler</h2>
+      <ul id="a-liste" class="lobiler" aria-live="polite"></ul>
+      <form id="a-kodla" class="kodla"><label for="a-kod">Davet kodun varsa</label><input id="a-kod" maxlength="6" autocomplete="off" spellcheck="false" placeholder="KOD"><button class="solid">Katıl</button></form>
+    </div>
+    <button type="button" class="slab" id="a-kur">Lobi kur <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+    <button type="button" class="slab plain" id="a-tek">Botlarla oyna <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+  </main>
+
+  <!-- lobi -->
+  <main class="cs split" id="e-lobi" hidden>
+    <div class="dark">
+      <button type="button" class="back bag" id="l-ayril">Lobiden ayrıl</button>
+      <div class="kodu" id="l-kodu"><span>Lobi kodu</span><strong id="l-kod"></strong><button type="button" class="ince" id="l-davet">Davet bağlantısını kopyala</button></div>
+      <div class="takimlar"><section><h3>1. takım</h3><ul id="l-0"></ul></section><section><h3>2. takım</h3><ul id="l-1"></ul></section></div>
+      <ul id="l-sohbet" class="sohbet" aria-live="polite"></ul>
+      <form id="l-yaz" class="sohbet-yaz"><input id="l-yazi" maxlength="120" autocomplete="off" placeholder="Lobiye yaz" aria-label="Lobiye yaz"></form>
+    </div>
+    <div class="light">
+      <fieldset id="l-ayar">
+        <h3>Harita</h3><div id="l-harita" class="haritalar"></div>
+        <h3><label for="l-sv">Bot seviyesi</label> <output id="l-svy"></output></h3><input type="range" id="l-sv" min="1" max="10" step="1">
+        <h3>Maçı kazanmak için</h3><div class="pick" id="l-hedef"></div>
+        <div id="l-gizlik"><h3>Kimler katılabilir</h3><div class="pick" id="l-acik"></div></div>
+      </fieldset>
+    </div>
+    <button type="button" class="slab" id="l-basla"><span></span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+  </main>
+
+  <!-- yükleme -->
+  <main id="e-yukle" hidden>
+    <img id="y-resim" alt="">
+    <div><h2 id="y-ad"></h2><p id="y-ne" aria-live="polite"></p><progress id="y-bar" max="1" value="0"></progress>
+    <dl class="tuslar"><div><dt>W A S D</dt><dd>Hareket</dd></div><div><dt>Shift</dt><dd>Sessiz yürü</dd></div><div><dt>Ctrl / C</dt><dd>Eğil</dd></div><div><dt>Boşluk</dt><dd>Zıpla</dd></div><div><dt>B</dt><dd>Satın al</dd></div><div><dt>R</dt><dd>Doldur</dd></div><div><dt>E</dt><dd>Bomba kur, imha et, silah al</dd></div><div><dt>1–5</dt><dd>Silah seç</dd></div><div><dt>Sağ tık</dt><dd>Dürbün</dd></div><div><dt>G</dt><dd>Silahı bırak</dd></div><div><dt>Tab</dt><dd>Skor tablosu</dd></div><div><dt>Y</dt><dd>Sohbet</dd></div></dl></div>
+  </main>
+
+  <!-- oyun -->
+  <div id="e-oyun" hidden>
+    <canvas id="tuval"></canvas>
+    <div id="h-sis"></div><div id="h-kan"></div><div id="h-durbun" hidden><i></i></div>
+    <canvas id="nisan" width="260" height="260"></canvas><div id="h-yonler"></div>
+    <div class="ust-sol"><canvas id="radar" width="200" height="200"></canvas><strong id="h-para"></strong></div>
+    <div id="h-ust"><div id="h-k0" class="kisiler t0"></div><b id="h-s0" class="t0">0</b><div id="h-orta"><span id="h-sure"></span><small id="h-tur"></small></div><b id="h-s1" class="t1">0</b><div id="h-k1" class="kisiler t1"></div></div>
+    <ul id="h-olum"></ul><ul id="h-akis"></ul>
+    <div id="h-mesaj" hidden><strong id="h-mb"></strong><span id="h-ma"></span></div>
+    <div id="h-is" hidden><span id="h-isy"></span><i id="h-isc"></i></div>
+    <p id="h-ipucu" hidden></p><p id="h-izle" hidden></p>
+    <div id="h-alt"><div id="h-hpk"><span>Can</span><b id="h-hp">100</b><i id="h-hpc"></i></div><div id="h-zk"><span>Zırh <em id="h-kask">+ kask</em></span><b id="h-z">0</b><i id="h-zc"></i></div><em id="h-kit">İmha kiti</em></div>
+    <div id="h-silahlar"></div>
+    <div id="h-sag"><span id="h-ad"></span><div id="h-mermi"><b id="h-sarj"></b><span id="h-yedek"></span></div></div>
+    <div id="h-kor"></div>
+    <form id="h-yaz" hidden><input id="h-yazi" maxlength="120" autocomplete="off" placeholder="Mesaj yaz, Enter ile gönder" aria-label="Mesaj"></form>
+    <section id="h-tablo" hidden><p id="t-baslik"></p><table id="t-0" class="t0"></table><table id="t-1" class="t1"></table></section>
+    <section id="h-satin" hidden aria-label="Satın al"><header><h2>Satın al</h2><strong id="s-para"></strong><button type="button" id="s-hizli" class="ince">Hızlı al</button><button type="button" id="s-kapat" class="ince">Kapat (B)</button></header><nav id="s-kat"></nav><div id="s-liste"></div><aside id="s-bilgi"></aside></section>
+    <p id="h-tikla" hidden>Oynamak için tıkla</p>
+    <section id="menu" hidden><div>
+      <h2>Menü</h2><button type="button" id="m-devam" class="buyuk">Oyuna dön</button>
+      <div class="ayarlar">
+        <label for="m-hassas">Fare hassasiyeti <output id="m-hassasy"></output></label><input type="range" id="m-hassas" min="0.2" max="6" step="0.05">
+        <label for="m-ses">Ses <output id="m-sesy"></output></label><input type="range" id="m-ses" min="0" max="1" step="0.05">
+        <label for="m-kalite">Grafik</label><select id="m-kalite"><option value="dusuk">Düşük</option><option value="orta">Orta</option><option value="yuksek">Yüksek</option></select>
+        <label for="m-dinamik">Nişangah</label><select id="m-dinamik"><option value="1">Hareketle açılır</option><option value="">Sabit</option></select>
+        <span id="m-renky">Nişangah rengi</span><div id="m-renk" role="group" aria-labelledby="m-renky"></div>
+      </div>
+      <p id="m-not" hidden>Grafik değişikliği sonraki maçta uygulanır.</p>
+      <button type="button" id="m-cik" class="ince">Maçtan ayrıl</button>
+    </div></section>
+  </div>
+  <script type="module" src="js/ana.js?v=3"></script>
+</body>
+</html>
