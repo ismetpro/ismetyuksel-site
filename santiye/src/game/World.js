@@ -112,8 +112,8 @@ export class GameWorld {
   /**
    * @param {{ RAPIER, scene, authority: boolean, broadcast: Function, sound: object, notify: Function }} setup
    */
-  constructor({ RAPIER, scene, authority, broadcast = () => {}, sound, notify = () => {} }) {
-    Object.assign(this, { RAPIER, scene, authority, broadcast, sound, notify });
+  constructor({ RAPIER, scene, authority, broadcast = () => {}, sound, notify = () => {}, rich = true }) {
+    Object.assign(this, { RAPIER, scene, authority, broadcast, sound, notify, rich });
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = 1 / 60;
     this.queue = new RAPIER.EventQueue(true);
@@ -135,14 +135,22 @@ export class GameWorld {
     this.nextId = 1;
     this.time = 0;
     this.placed = 0;
-    this.terrain = new Terrain(RAPIER, this.world, scene);
-    this.concrete = new Concrete(RAPIER, this.world, scene);
-    if (authority) this.concrete.onCure = (centre, base, top) => this.embed(centre, base, top);
+    /** Malzeme konabilen alanın yarı kenarı, metre. */
+    this.bound = 70;
     this.anchorBody = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     this.dust = new Dust(scene);
     this.batches = new Batches(scene);
-    this.buildNeighborhood();
     this.structures = new Structures(this);
+    this.buildSite();
+  }
+
+  /** Mahalle, kazılabilir arsa ve makineler; gökdelen şantiyesi kendi alanını kurar. */
+  buildSite() {
+    const { RAPIER, world, scene } = this;
+    this.terrain = new Terrain(RAPIER, world, scene);
+    this.concrete = new Concrete(RAPIER, world, scene);
+    if (this.authority) this.concrete.onCure = (centre, base, top) => this.embed(centre, base, top);
+    this.buildNeighborhood();
     this.machines = new Machines(this);
   }
 
@@ -373,7 +381,7 @@ export class GameWorld {
 
   act_place(playerId, { type, options, pose, velocity, slot }) {
     if (slot !== undefined) return this.fillSlot(playerId, type, slot);
-    if (!PLACEABLE.includes(type) || !finite(pose, 7) || Math.abs(pose[0]) > 70 || Math.abs(pose[2]) > 70) return;
+    if (!PLACEABLE.includes(type) || !finite(pose, 7) || Math.abs(pose[0]) > this.bound || Math.abs(pose[2]) > this.bound) return;
     const clean = cleanOptions(type, options);
     if (!clean) return;
     if (this.placed >= MAX_PLACED) return this.notify('Sahada yer kalmadı: önce birkaç malzemeyi kaldır.');

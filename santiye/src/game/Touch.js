@@ -20,8 +20,10 @@ const SETS = {
   nozzle: { row: [], pad: [], act: 'Dök' },
   contractor_chair: { row: [], pad: [] },
 };
-const GIANT = [['Sıradaki iş', 'KeyG'], ['Dron', 'KeyV']];
-const HOIST = [['Kat ▼', '@right', 'Asansör: bir kat aşağı'], ['Kat ▲', '@left', 'Asansör: bir kat yukarı'], ['Asansör', 'KeyR']];
+const GIANT = [['Sıradaki iş', 'KeyX'], ['Dron', 'KeyV']];
+const HOIST = [['Kat ▼', 'ArrowDown', 'Asansör: aşağı kat seç'], ['Kat ▲', 'ArrowUp', 'Asansör: yukarı kat seç'], ['Asansör', 'KeyB']];
+const CRANE = [['İndir', 'KeyF'], ['Kaldır', 'KeyR']];
+const RIG_ACTS = { rig: 'Del', excavator: 'Kaz', pump: 'Dök', crane: 'Bağla' };
 const ACTS = { hammer: 'Çak', trowel: 'Harç sür', sledgehammer: 'Vur', shovel: 'Kaz', cutting_saw: 'Kes' };
 
 export class Touch {
@@ -147,11 +149,11 @@ export class Touch {
   /** Eldekine ya da binilen makineye göre düğmeler; yalnızca değişince yazılır. */
   update(player) {
     const { place, held, placing } = player;
-    if (player.noBar) return void this.updateOperator(player);
+    if (player.giant && (place || player.drone || !placing)) return void this.updateOperator(player);
     const type = place && (place.seat === 'nozzle' ? 'nozzle' : place.object.type);
     const offer = place ? 'Bırak' : player.target?.id ? player.prompt.replace(/^E: /, '') : '';
     const leave = place && ['driver', 'sit'].includes(place.seat) ? 'İn' : offer;
-    const shown = [type, held, placing, leave, player.soil].join();
+    const shown = [type, held, placing, leave, player.soil, player.giant].join();
     if (shown === this.shown) return;
     this.shown = shown;
     const set = SETS[type];
@@ -162,24 +164,24 @@ export class Touch {
     this.use.textContent = leave;
     this.jump.hidden = Boolean(place);
     this.take.hidden = Boolean(place);
-    this.fill(this.row, set ? set.row : held === 'ladder' ? LADDER : placing ? BUILD : []);
+    this.fill(this.row, [...(set ? set.row : held === 'ladder' ? LADDER : placing ? BUILD : []), ...(player.giant ? [...GIANT, ...HOIST] : [])]);
     this.fill(this.pad, set?.pad ?? []);
     this.pad.classList.toggle('wide', (set?.pad.length ?? 0) > 6);
   }
 
-  /** Dünya harikaları: her durumda aynı birkaç düğme. */
-  updateOperator({ place, target }) {
-    const offer = place ? 'İn' : target?.id ? target.text.replace(/^E: /, '') : '';
-    const shown = `giant,${offer}`;
+  /** Dünya harikaları: yayayken asansör ve sıradaki iş, makinede kumanda. */
+  updateOperator({ rig, target, held, soil, drone }) {
+    const offer = rig ? 'İn' : target?.id ? target.text.replace(/^E: /, '') : '';
+    const act = drone ? '' : rig ? (rig.kind === 'excavator' && rig.s.load ? 'Boşalt' : rig.over && rig.s.load >= 0 ? 'Bırak' : RIG_ACTS[rig.kind]) : held === 'shovel' && soil ? 'Boşalt' : ACTS[held];
+    const shown = ['giant', offer, act, drone, rig?.kind].join();
     if (shown === this.shown) return;
     this.shown = shown;
-    this.act.hidden = false;
-    this.act.textContent = 'Çalış';
-    this.use.hidden = !offer;
+    this.act.hidden = !act;
+    this.act.textContent = act ?? '';
+    this.use.hidden = !offer || drone;
     this.use.textContent = offer;
-    this.jump.hidden = Boolean(place);
-    this.take.hidden = true;
-    this.fill(this.row, place ? [...GIANT, ['Kamera', 'KeyC']] : [...GIANT, ...HOIST]);
+    this.jump.hidden = this.take.hidden = Boolean(rig) || drone;
+    this.fill(this.row, drone ? [['Dronu kapat', 'KeyV']] : rig ? [...GIANT, ['Kabin', 'KeyC'], ...(rig.over ? CRANE : [])] : [...GIANT, ...HOIST]);
     this.fill(this.pad, []);
   }
 

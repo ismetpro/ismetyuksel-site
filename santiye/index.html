@@ -114,6 +114,10 @@ body.giant:not(.touch) #gauge{bottom:74px}
 #t-row{position:absolute;left:50%;bottom:var(--b);transform:translateX(-50%);display:flex;gap:5px}
 #touch #t-row button,#touch #t-pad button{position:static}
 #t-row button{min-width:50px;height:46px}
+.giant:not(.driving) #t-row{flex-wrap:wrap-reverse;justify-content:center;width:335px}
+.driving #prompt{top:15%;left:50%;right:auto;transform:translateX(-50%);white-space:nowrap;padding:7px 14px;border-radius:9px;background:rgba(20,22,24,.62)}
+.driving #prompt:empty{display:none}
+.touch.driving #prompt{top:24%}
 #touch #t-row button{padding:0 7px}
 #t-pad{position:absolute;right:var(--r);bottom:var(--b);display:grid;grid-template-columns:repeat(3,62px);gap:6px}
 #t-pad.wide{grid-template-columns:repeat(4,58px)}
@@ -137,8 +141,11 @@ body.giant:not(.touch) #gauge{bottom:74px}
 .touch #gauge{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top:var(--t);white-space:nowrap}
 .touch #toasts{top:24%}
 .touch #prompt{font-size:14px}
+.touch.giant:not(.driving) #credit{left:auto;right:var(--r);top:calc(var(--t) + 92px)}
+.touch.giant:not(.driving) #touch #t-use{bottom:calc(var(--b) + 110px)}
+.touch.giant:not(.driving) #gauge{left:auto;right:var(--r);transform:none;top:calc(var(--t) + 52px)}
 .touch #pause .row{position:sticky;bottom:-20px;margin:0 -22px -20px;padding:12px 22px 14px;background:var(--paper)}
-@media(orientation:portrait){.touch #t-row{bottom:calc(var(--b) + 178px)}.touch #touch #t-use{bottom:calc(var(--b) + 236px)}.touch #hotbar{justify-content:flex-start}.touch #t-row:empty{display:none}}
+@media(orientation:portrait){.touch #t-row{bottom:calc(var(--b) + 178px)}.touch #touch #t-use{bottom:calc(var(--b) + 236px)}.touch #hotbar{justify-content:flex-start}.touch #t-row:empty{display:none}.touch.giant:not(.driving) #touch #t-use{bottom:calc(var(--b) + 288px)}.touch.giant:not(.driving) #gauge{top:calc(var(--t) + 116px)}.touch.giant:not(.driving) #credit{top:calc(var(--t) + 156px)}.touch.driving #prompt{top:20%;font-size:13px}}
 </style>
 </head>
 <body>
@@ -203,7 +210,7 @@ body.giant:not(.touch) #gauge{bottom:74px}
       <dt>Üst sıra</dt><dd>malzeme ve alet seç (çelik bara yeniden dokun: I profil / demir)</dd>
       <dt>Al</dt><dd>baktığın malzemeyi geri al</dd>
       <dt>Klasik mod</dt><dd>sol üstteki yazıya dokun: sıradaki alet eline gelir · işaretli yere bak, büyük düğmeyi basılı tutup gezdir · iş bitince alet kendi değişir</dd>
-      <dt>Dünya Harikaları</dt><dd>Sıradaki iş: doğru makineye biner · Çalış: basılı tut · Kat ▲▼ ve Asansör: katlara çık · Dron: kuleyi dışarıdan gör</dd>
+      <dt>Dünya Harikaları</dt><dd>malzemeler serbest: istediğini istediğin yere kur · makineye bin ve kendin kullan, ekrandaki yazı yol gösterir · Sıradaki iş: makinenin yanına götürür · Kat ▲▼ ve Asansör: katlara çık</dd>
       <dt>Merdiven</dt><dd>duvara bakıp kur · üstüne yürü: çık · geri: in</dd>
       <dt>Bordex</dt><dd>duvara harç sür, levhayı duvara tut; kendisi hizalanır ve yapışır</dd>
     </dl>
@@ -213,7 +220,7 @@ body.giant:not(.touch) #gauge{bottom:74px}
       <dt>Sol tık</dt><dd>koy ya da aleti kullan · malayla basılı tut: harcı boydan boya sür</dd>
       <dt>Bordex</dt><dd>duvara harç sür, levhayı duvara tut; kendisi hizalanır ve yapışır</dd>
       <dt>Klasik mod</dt><dd>X: sıradaki alet eline gelir · işaretli yere bak, sol tıkı basılı tutup gezdir · iş bitince alet kendi değişir</dd>
-      <dt>Dünya Harikaları</dt><dd>G: sıradaki işin makinesine bin · sol tık basılı: çalış · tekerlek + R: asansör · V: dron · E: bin / in</dd>
+      <dt>Dünya Harikaları</dt><dd>malzemeler serbest: istediğini istediğin yere kur · E: makineye bin, W A S D ve sol tıkla kendin kullan (vinçte R/F: kaldır/indir) · X: sıradaki işin yanına git · ↑/↓ + B: asansör · V: dron</dd>
       <dt>Merdiven (0)</dt><dd>duvara bakıp kur · W: çık · S: in · Boşluk: atla</dd>
       <dt>Sağ tık</dt><dd>koyduğun malzemeyi geri al</dd>
       <dt>Tekerlek, R, T</dt><dd>serbest çevir (Shift: 1°), 90° çevir, yatır/dik · F+tekerlek: eğ</dd>

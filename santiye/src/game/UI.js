@@ -262,7 +262,7 @@ export class UI {
     this.hintsOff ||= isTouch(); // telefonda düğmelerin üstü yazılı
     this.text('hint', this.hintsOff ? '' : player.hint);
     $('hint').hidden = this.hintsOff;
-    this.text('label', player.place || player.noBar ? '' : LABELS[held] ?? entry.label);
+    this.text('label', player.place ? '' : LABELS[held] ?? entry.label);
     this.text('gauge', gauge);
     $('gauge').hidden = !gauge;
     const { plan: blueprint } = player.game;
@@ -270,14 +270,15 @@ export class UI {
     const idle = need && need !== (player.place ? 'concrete' : held);
     const plan = blueprint ? blueprint.text() + (idle ? (isTouch() ? ' · dokun: eline al' : ' · X: eline al') : '') : '';
     this.text('plan', plan);
-    $('credit').hidden = !player.noBar;
-    document.body.classList.toggle('giant', Boolean(player.noBar));
+    $('credit').hidden = !player.giant;
+    document.body.classList.toggle('giant', Boolean(player.giant));
+    document.body.classList.toggle('driving', Boolean(player.giant && player.place));
     $('plan').hidden = !plan;
     $('cross').hidden = player.thirdPerson;
     const key = `${player.slot}:${player.variant}:${Boolean(player.place)}`;
     if (this.last.slot === key) return;
     this.last.slot = key;
-    $('hotbar').hidden = Boolean(player.place) || Boolean(player.noBar);
+    $('hotbar').hidden = Boolean(player.place);
     HOTBAR.forEach((item, i) => {
       const slot = $('hotbar').children[i];
       slot.classList.toggle('on', item.slot === player.slot);

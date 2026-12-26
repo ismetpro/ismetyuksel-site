@@ -180,22 +180,19 @@ export function buildWonder(spec) {
       const frame = mul(turnY((side * Math.PI) / 2), at(-40 + i * 16, 0, PIT + 0.4));
       const visual = [piece('concrete', [16, 13, 0.8], mul(frame, at(0, -6.45, 0)))];
       for (let k = -3; k <= 3; k++) visual.push(piece('concrete', [13, 1.1, 1.1], mul(frame, at(k * 2.2, -6.45, 0), UP), 'cylinder'));
-      put('pile', 'rig', [16, 1.2, 1.2], mul(frame, at(0, 0.4, 0)), visual, { park: move(frame, V(0, 0, 7)), fill: mul(frame, at(0, -4.5, 0)) });
+      put('pile', 'rig', [16, 1.2, 1.2], mul(frame, at(0, 0.4, 0)), visual, { fill: mul(frame, at(0, -4.5, 0)) });
     }
   }
   for (const level of [1, 2]) {
     stage(`dig${level}`);
     const [top, bottom] = level === 1 ? [0, -4.5] : [-4.5, -9];
     each((x, z) => {
-      const before = slots.at(-1);
-      // Kepçe kazılmamış yandaki toprakta durur; sıra batıdan doğuya ilerler.
-      add({ kind: 'earth', type: 'bucket', vehicle: 'excavator', size: V(24, 4.5, 24), matrix: at(x, (top + bottom) / 2, z), needs: x > BAYS[0] ? [before] : [], park: V(x + 19, x < BAYS[3] ? top : 0, z) });
+      add({ kind: 'earth', type: 'bucket', vehicle: 'excavator', size: V(24, 4.5, 24), matrix: at(x, (top + bottom) / 2, z) });
     });
   }
   stage('piles');
   each((x, z) => {
-    const visual = [-6, 6].flatMap((dx) => [-6, 6].map((dz) => piece('concrete', [14, 1.6, 1.6], mul(at(x + dx, -15.6, z + dz), UP), 'cylinder')));
-    put('pile', 'rig', [15, 0.8, 15], at(x, -8.6, z), visual, { park: V(x + 9, -9, z) });
+    put('pile', 'rig', [3, 0.8, 3], at(x, -8.6, z), [piece('concrete', [14, 2.6, 2.6], mul(at(x, -15.6, z), UP), 'cylinder')]);
   });
   stage('raftBars');
   each((x, z) => {
@@ -291,7 +288,7 @@ export function buildWonder(spec) {
     pour(cores.map(([x, z]) => slab([wide, tall, wide], at(x, middle, z))), size, at(0, middle, 0), { needs: [form] });
 
     stage('steel', tag);
-    const steel = cells.map((cell) => {
+    const frames = cells.map((cell) => {
       const base = frameOf(cell, middle);
       const visual = [];
       let posts;
@@ -303,12 +300,19 @@ export function buildWonder(spec) {
         for (const s of [-1, 1]) visual.push(piece(trim, [cell.w - 0.6, 0.6, 0.4], mul(base, at(0, tall / 2 - 0.7, s * (cell.d / 2 - 0.7)))), piece(trim, [0.4, 0.6, cell.d - 0.6], mul(base, at(s * (cell.w / 2 - 0.7), tall / 2 - 0.7, 0))));
       }
       for (const [x, z] of posts) visual.push(piece(trim, [0.8, tall, 0.8], mul(base, at(x, 0, z))));
-      const [w, d] = cell.r ? [cell.r * 2, cell.r * 2] : [cell.w, cell.d];
-      return Object.assign(put('steel', 'crane', [w, tall, d], base, visual), { post: posts[0], cell });
+      return { visual, base, post: posts[0], cell };
     });
+    // Vinç bir seferde birkaç gövdenin çeliğini kaldırır: etap başına en çok üç kaldırış.
+    const lots = Math.min(3, frames.length);
+    for (let g = 0; g < lots; g++) {
+      const own = frames.filter((_, k) => k % lots === g);
+      const { cell, base } = own[0];
+      const [w, d] = cell.r ? [cell.r * 2, cell.r * 2] : [cell.w, cell.d];
+      put('steel', 'crane', [w, tall, d], base, own.flatMap(({ visual }) => visual));
+    }
 
     stage('bolts', tag);
-    for (const of of steel.slice(0, 3)) {
+    for (const of of frames.slice(0, 2)) {
       const base = frameOf(of.cell, y0);
       const post = V(of.post[0], 0, of.post[1]);
       const inward = post.clone().multiplyScalar(1 - 2.2 / Math.max(3, post.length()));
@@ -327,7 +331,7 @@ export function buildWonder(spec) {
     pour(parts, [spec.cores ? 80 : w, 0.6, w], at(0, y1 - 0.3, 0), { pace: 0.34, reveal: true });
 
     stage('glass', tag);
-    const groups = [[], [], [], []];
+    const groups = [[], []];
     for (const cell of cells) {
       const base = frameOf(cell, middle);
       if (cell.r) {
@@ -335,7 +339,7 @@ export function buildWonder(spec) {
         continue;
       }
       [['s', 0, cell.w, cell.d], ['n', Math.PI, cell.w, cell.d], ['e', Math.PI / 2, cell.d, cell.w], ['w', -Math.PI / 2, cell.d, cell.w]].forEach(([side, angle, across, deep], g) => {
-        if (!cell.open[side]) groups[g].push(piece('glass', [across, tall - 0.05, 0.2], mul(base, turnY(angle), at(0, 0, deep / 2 + 0.16)), 'pane', { ghost: index === 0 && g === 0 }));
+        if (!cell.open[side]) groups[g % 2].push(piece('glass', [across, tall - 0.05, 0.2], mul(base, turnY(angle), at(0, 0, deep / 2 + 0.16)), 'pane', { ghost: index === 0 && g === 0 }));
       });
     }
     for (const visual of groups) if (visual.length) put('glass', 'crane', visual[0].size.toArray(), visual[0].matrix, visual, { shape: visual[0].shape === 'tube' ? 'cylinder' : 'box' });
