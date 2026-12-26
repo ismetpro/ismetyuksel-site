@@ -30,7 +30,7 @@ export class Dokunma {
   bas(e) {
     if (e.pointerType === 'mouse' && e.button) return; e.preventDefault(); try { this.k.setPointerCapture(e.pointerId); } catch { /* parmak çoktan kalktı */ }
     const o = this.o, d = e.target.closest?.('button'), ad = d?.id.slice(2), p = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: e.timeStamp, bas: e.timeStamp, d, tur: ad || 'bak' }; this.p.set(e.pointerId, p); d?.classList.add('basili');
-    if (ad === 'ates') o.basFare(0); else if (ad === 'durbun') { if (o.slot === 4) o.basFare(2); else o.sag(); } else if (ad === 'zipla') o.tus.add('Space'); else if (ad === 'egil') this.egil = !this.egil; else if (ad === 'doldur') { if (o.canli()) o.doldur(); } else if (ad === 'kullan') { o.tus.add('KeyE'); o.bas('KeyE'); }
+    if (ad === 'ates') o.basFare(0); else if (ad === 'durbun') { if (o.slot === 4) o.basFare(2); else o.sag(); } else if (ad === 'zipla') o.tus.add('Space'); else if (ad === 'egil') this.egil = !this.egil; else if (ad === 'doldur') { if (o.canli()) o.doldur(); } else if (ad === 'birak') o.bas('KeyG'); else if (ad === 'kullan') { o.tus.add('KeyE'); o.bas('KeyE'); }
     else if (o.canli() && e.clientX < innerWidth * .42 && ![...this.p.values()].some(q => q.tur === 'cubuk')) { p.tur = 'cubuk'; this.c.classList.add('basili'); this.cubuk(p); }
   }
   kay(e) {
@@ -57,7 +57,7 @@ export class Dokunma {
   kare(dt, t, canli, w) {
     const o = this.o, h = o.hud, ac = h.acik() || !$('h-tablo').hidden && h.m?.faz === 'bitti'; if (ac && this.p.size) this.birak(); yaz(this.k, 'hidden', ac); if (ac) return;
     if (canli !== this.canliydi) { this.canliydi = canli; this.k.classList.toggle('olu', !canli); if (!canli) { this.birak(); this.egil = false; } }
-    const silah = canli && o.slot < 3 && w && !w.yakin; yaz($('d-durbun'), 'hidden', !((silah && w.zoom) || (canli && o.slot === 4))); $('d-durbun').classList.toggle('kisa', o.slot === 4); yaz($('d-doldur'), 'hidden', !silah);
+    const silah = canli && o.slot < 3 && w && !w.yakin; yaz($('d-durbun'), 'hidden', !((silah && w.zoom) || (canli && o.slot === 4))); $('d-durbun').classList.toggle('kisa', o.slot === 4); yaz($('d-doldur'), 'hidden', !silah); yaz($('d-birak'), 'hidden', !(silah || (canli && o.slot === 5)));
     const e = canli ? h.eylem || '' : ''; if (e !== this.ey) { this.ey = e; $('d-kullan').textContent = e; $('d-kullan').hidden = !e; if (!e) { o.tus.delete('KeyE'); if (o.slot !== 5) o.kul(false); } }
     yaz($('d-satin'), 'hidden', !(canli && h.m?.sat - (t - o.macT) > 0)); if (this.egil !== this.egY) { this.egY = this.egil; $('d-egil').setAttribute('aria-pressed', this.egil); }
     // tek atımlı silah: basılı tutunca arka arkaya

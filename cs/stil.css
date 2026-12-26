@@ -246,6 +246,7 @@ html:not(.dk) .yalniz-dokun,.dk .yalniz-fare,#h-cevir{display:none!important}
 #dokun #d-egil{right:calc(var(--sag) + 8px);bottom:calc(var(--alt) + 34px);width:52px;height:52px}
 #dokun #d-doldur{right:calc(var(--sag) + 84px);bottom:calc(var(--alt) + 8px);width:50px;height:50px}
 #dokun #d-durbun{right:calc(var(--sag) + 160px);bottom:calc(var(--alt) + 98px);width:56px;height:56px}
+#dokun #d-birak{right:calc(var(--sag) + 226px);bottom:calc(var(--alt) + 102px);width:48px;height:48px;font-size:13px;font-weight:600}
 #d-durbun span,#d-durbun.kisa svg{display:none}
 #d-durbun.kisa span{display:block;font-size:13px;font-weight:600;line-height:1.1}
 #dokun #d-kullan{right:calc(var(--sag) + 152px);bottom:calc(var(--alt) + 164px);max-width:230px;min-height:46px;padding:0 16px;border:0;border-radius:4px;background:var(--accent);color:#0a0a0a;font-size:15px;font-weight:600}

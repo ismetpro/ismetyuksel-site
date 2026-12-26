@@ -2,7 +2,7 @@
 // Oyun içi göstergeler: can, mermi, para, radar, satın alma, skor tablosu, bildirimler.
 
 import { S, SIRA, TURLER, BOMBALAR, ESYA, TAKIM, HARITALAR, BOTSEVIYE, sapma, slotu } from './silahlar.js';
-import { DOKUN } from './dokunma.js';
+import { DOKUN } from './dokunma.js?v=5';
 
 const $ = i => document.getElementById(i), el = (t, c, m) => { const e = document.createElement(t); if (c) e.className = c; if (m !== undefined) e.textContent = m; return e; };
 const LISTE = SIRA.filter(k => k !== 'bicak');

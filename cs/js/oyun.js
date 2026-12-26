@@ -7,7 +7,7 @@ import { yeniGovde, adim, gozY, BIRIM } from './hareket.js';
 import { poz, kollar, don, yaz, uyg } from './poz.js';
 import { bombaAdim } from './mac.js';
 import { cal, dinle, cinla } from './ses.js';
-import { DOKUN, Dokunma } from './dokunma.js';
+import { DOKUN, Dokunma } from './dokunma.js?v=5';
 
 const simdi = () => performance.now() / 1000, yumus = (a, b, t) => a + (b - a) * t, aci = a => { a %= 6.283185; return a > Math.PI ? a - 6.283185 : a < -Math.PI ? a + 6.283185 : a; }, yak = (v, h, hiz, dt) => h + (v - h) * Math.exp(-hiz * dt);
 const M4 = () => new THREE.Matrix4(), carp3 = (a, b) => { const r = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r.push(a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]); return r; };

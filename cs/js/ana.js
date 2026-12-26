@@ -3,7 +3,7 @@
 
 import { Oda, Liste, ACIK, yeniKod, temizAd, temizKod } from './oda.js';
 import { HARITALAR, BOTSEVIYE } from './silahlar.js';
-import { DOKUN, tamEkran, tamEkranBirak, uyanik } from './dokunma.js';
+import { DOKUN, tamEkran, tamEkranBirak, uyanik } from './dokunma.js?v=5';
 
 const $ = i => document.getElementById(i), el = (t, c, m) => { const e = document.createElement(t); if (c) e.className = c; if (m !== undefined) e.textContent = m; return e; };
 const oku = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } }, yaz = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* depolama kapalı */ } };
@@ -117,7 +117,7 @@ $('l-basla').onclick = () => { if (oda?.sahip && lobi.faz === 'lobi') { tamEkran
 function baslat(devam) { lobi.faz = 'oyun'; oda.yay(lobi); oda.duyur(); macaGir(devam); }
 function yukleGoster(h, ne) { $('y-ad').textContent = HARITALAR[h]; $('y-resim').src = `veri/harita/${h}.webp`; $('y-ne').textContent = ne; $('y-bar').value = 0; ekran('yukle'); }
 /** oyun kodu lobideyken arkada iner */
-async function kodlar() { for (let i = 0; ; i++) try { return await Promise.all([import('./gorsel.js?v=4'), import('./oyun.js?v=4'), import('./arayuz.js?v=4'), import('./veri.js'), import('./poz.js'), import('./ses.js'), import('./mac.js')]); } catch (e) { if (i > 2) throw e; await bekle(700); } }
+async function kodlar() { for (let i = 0; ; i++) try { return await Promise.all([import('./gorsel.js?v=4'), import('./oyun.js?v=5'), import('./arayuz.js?v=5'), import('./veri.js'), import('./poz.js'), import('./ses.js'), import('./mac.js')]); } catch (e) { if (i > 2) throw e; await bekle(700); } }
 async function macaGir(devam) {
   const n = G = ++gecis, L = lobi, o = oda; uyanik(true); yukleGoster(L.harita, 'Harita yükleniyor…'); const bar = (v, m) => { if (G === n) { $('y-bar').value = v; if (m) $('y-ne').textContent = m; } };
   try {
