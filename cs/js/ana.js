@@ -32,7 +32,8 @@ function listeCiz(l) {
 }
 $('a-kodla').onsubmit = e => { e.preventDefault(); const k = temizKod($('a-kod').value); if (k.length < 4) { uyar('Lobi kodunu yaz.'); $('a-kod').focus(); return; } katil(k); };
 $('a-kur').onclick = () => kur(false); $('a-tek').onclick = () => kur(true);
-const mesgul = v => { for (const i of ['a-kur', 'a-tek']) $(i).disabled = v; for (const b of $('a-liste').querySelectorAll('button')) b.disabled = v; $('a-kodla').querySelector('button').disabled = v; };
+let istek = 0;   // bağlantı beklenirken botlarla oyna seçilebilir; eskiyen istek bırakılır
+const mesgul = v => { $('a-kur').disabled = v; for (const b of $('a-liste').querySelectorAll('button')) b.disabled = v; $('a-kodla').querySelector('button').disabled = v; };
 
 // ================================================================ lobi
 const bilgi = () => ({ ad: lobi.o.find(o => o.no === lobi.sahip)?.ad, harita: lobi.harita, sv: lobi.seviye, faz: lobi.faz, kisi: 1 + (oda?.hatlar?.size || 0) });
@@ -40,9 +41,9 @@ const benNo = () => oda.sahip ? lobi.sahip : oda.no;
 class TekOda { constructor() { this.sahip = true; this.no = 'ben'; this.kod = ''; this.hatlar = new Map(); this.tek = true; } yolla() { } yay() { } duyur() { } at() { } kapat() { this.kapali = true; } }
 
 async function kur(tek, acik = true) {
-  mesgul(true); uyar(''); const ad = adim(); $('a-ad').onchange(); let o = null;
+  const benim = ++istek; mesgul(true); uyar(''); const ad = adim(); $('a-ad').onchange(); let o = null;
   if (tek) o = new TekOda(); else try { for (const k of acik ? ACIK : [yeniKod(), yeniKod()]) if ((o = await Oda.kur(k, bilgi))) break; if (!o && acik) for (let i = 0; i < 2 && !o; i++) { acik = false; o = await Oda.kur(yeniKod(), bilgi); } } catch { /* aşağıda söylenir */ }
-  mesgul(false); if (!o) { uyar('Lobi açılamadı. İnternetini kontrol edip yeniden dene ya da botlarla oyna.'); return; }
+  if (benim !== istek) { o?.kapat(); return; } mesgul(false); if (!o) { uyar('Lobi açılamadı. Bulunduğun ağ çevrim içi lobileri engelliyor olabilir. Botlarla oynayabilirsin.'); return; }
   listeKapat(); oda = o; nesil = 0; yedek = null; lobi = { t: 'lobi', kod: o.kod, acik: !tek && acik, tek, sahip: 0, ...secim, faz: 'lobi', o: [{ no: 0, ad, ekip: 0 }] }; sahipBagla(); lobiGoster();
 }
 function sahipBagla() {
@@ -69,8 +70,8 @@ function konukMesaj(m) {
 const gonder = (m, hizli) => { if (!oda) return; if (oda.sahip) sahipMesaj(lobi.sahip, m); else oda.yolla('ben', m, hizli); };
 
 async function katil(kod, hat) {
-  mesgul(true); uyar(''); $('a-ad').onchange(); let r; try { r = await Oda.gir(kod, adim(), undefined, hat); } catch { r = 'engel'; } mesgul(false);
-  if (typeof r === 'string') { uyar({ yok: 'Bu kodla açık bir lobi bulunamadı.', dolu: 'Lobi dolu.', engel: 'Bağlantı kurulamadı. Ağlardan biri doğrudan bağlantıyı engelliyor olabilir.' }[r]); return; }
+  const benim = ++istek; mesgul(true); uyar(''); $('a-ad').onchange(); let r; try { r = await Oda.gir(kod, adim(), undefined, hat); } catch { r = 'engel'; } if (benim !== istek) { if (typeof r !== 'string') r.kapat(); return; } mesgul(false);
+  if (typeof r === 'string') { uyar({ yok: 'Bu kodla açık bir lobi bulunamadı.', dolu: 'Lobi dolu.', engel: 'Bağlantı kurulamadı. Ağlardan biri doğrudan bağlantıyı engelliyor olabilir. Botlarla oynayabilirsin.' }[r]); return; }
   listeKapat(hat); oda = r; nesil = 0; yedek = null; lobi = null; konukBagla();
 }
 function ayril(not) { macKapat(); const o = oda; oda = null; lobi = null; yedek = null; nesil = -1; o?.kapat(); $('l-sohbet').replaceChildren(); ana(not); }
