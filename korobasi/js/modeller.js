@@ -12,11 +12,11 @@ export async function dokular(kok) {
   ortak.uRenk.value = a; ortak.uYuzey.value = b; const t = new T.Texture(y); t.flipY = false; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 export async function paket(u) {
-  const b = await (await fetch(u)).arrayBuffer(), n = new DataView(b).getUint32(0, true), dz = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), kok = 4 + n, r = {};
+  const b = await new Response((await fetch(u)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(b).getUint32(0, true), dz = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), kok = 4 + n, r = {};
   for (const ad in dz) {
     const o = kok + dz[ad][0], m = new DataView(b).getUint32(o, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, o + 4, m))); let p = o + 4 + m;
-    const al = (C, k) => { const a = new C(b, p, k); p += a.byteLength; return a; }, g = new T.BufferGeometry(), N = h.n;
-    const kur = (g, N, I, kat) => { g.setAttribute('position', new T.BufferAttribute(al(Float32Array, N * 3), 3)); g.setAttribute('uv', new T.BufferAttribute(al(Float32Array, N * 2), 2)); g.setAttribute('normal', new T.BufferAttribute(al(Int8Array, N * 4), 4, true)); g.setAttribute('aTon', new T.BufferAttribute(al(Uint8Array, N * 4), 4, true)); if (kat) g.setAttribute('aKat', new T.BufferAttribute(al(Uint8Array, N * 4), 4)); g.setIndex(new T.BufferAttribute(al(Uint32Array, I), 1)); g.computeBoundingBox(); g.computeBoundingSphere(); };
+    const al = (C, k) => { const a = new C(b, p, k); p += a.byteLength; p += -(p - o) & 3; return a; }, on = (C, k, b) => { const a = al(C, k), f = new Float32Array(k); for (let i = 0; i < k; i++) f[i] = a[i] / b; return f; }, dort = k => { const a = al(Int8Array, k * 3), f = new Int8Array(k * 4); for (let i = 0; i < k; i++) { f[i * 4] = a[i * 3]; f[i * 4 + 1] = a[i * 3 + 1]; f[i * 4 + 2] = a[i * 3 + 2]; } return f; }, g = new T.BufferGeometry(), N = h.n;
+    const kur = (g, N, I, kat) => { g.setAttribute('position', new T.BufferAttribute(on(Int16Array, N * 3, 2048), 3)); g.setAttribute('uv', new T.BufferAttribute(on(Uint16Array, N * 2, 1024), 2)); g.setAttribute('normal', new T.BufferAttribute(dort(N), 4, true)); g.setAttribute('aTon', new T.BufferAttribute(al(Uint8Array, N * 4), 4, true)); if (kat) g.setAttribute('aKat', new T.BufferAttribute(al(Uint8Array, N * 4), 4)); g.setIndex(new T.BufferAttribute(al(kat && h.u32 ? Uint32Array : Uint16Array, I), 1)); g.computeBoundingBox(); g.computeBoundingSphere(); };
     kur(g, N, h.i, true); let y = null; if (h.yn) { y = new T.BufferGeometry(); kur(y, h.yn, h.yn / 4 * 6, false); }
     r[ad] = { ad, g, y, pv: h.pv, yuk: g.boundingBox.max.y };
   }
@@ -29,10 +29,12 @@ vec3 dnX(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x,p.y*c+p.z*s,-p.
 vec3 dnY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);}
 void oynat(inout vec3 p,inout vec3 n){
   int b=int(aKat.y+.5); float w=aKat.z/255.;
-  if(b==18){ float t=uZaman*3.2+instanceMatrix[3].x*.7+instanceMatrix[3].z*.5; p+=w*vec3(.10*sin(t+p.y*2.+p.z),.03*sin(t*1.3+p.x*3.),.16*sin(t*.9+p.x*2.5)); return; }
+  if(b==18){ float t=uZaman*3.2+instanceMatrix[3].x*.7+instanceMatrix[3].z*.5; p+=w*vec3(.10*sin(t+p.y*2.+p.z),.03*sin(t*1.3+p.x*3.),.16*sin(t*.9+p.x*2.5))*(uPv[7].y>0.?.45+.8*iAnim.x:1.); }
   float yu=iAnim.x, f=iAnim.y, s=iAnim.z, o=iAnim.w, ek=0.;
   float kk=smoothstep(0.,.32,s)*(1.-smoothstep(.36,.5,s)), vr=smoothstep(.36,.5,s)*(1.-smoothstep(.62,1.,s)), ni=smoothstep(0.,.12,s)*(1.-smoothstep(.85,1.,s));
   float ar=1.-uAt, a=0.;
+  if(uTur>4.5){ if(b>=8&&b<=11){ a=-f; p=dnX(p-uPv[b],a)+uPv[b]; n=dnX(n,a); } else if(b==5) p.z+=-.7*kk+1.1*vr; else if(b==6){ a=1.75*smoothstep(.4,.52,s)*(1.-smoothstep(.7,1.,s)); p=dnX(p-uPv[6],a)+uPv[6]; n=dnX(n,a); }
+    p.y+=.02*sin(f*3.)*yu; if(o>0.){ float d=smoothstep(0.,.45,o); p.y*=1.-.72*d; p.x*=1.+.25*d; p.y-=1.2*smoothstep(.75,1.,o); } return; }
   if(b==3||b==4){ float q=b==3?f:f+3.1416; a=-(.12+.95*max(0.,cos(q)))*yu*ar*w; p-=uPv[b]; p=dnX(p,a)+uPv[b]; n=dnX(n,a); w=1.; b-=2; }
   if(b==1||b==2){ float q=b==1?f:f+3.1416; a=(.62*sin(q)+.08)*yu*ar*w; p=dnX(p-uPv[b],a)+uPv[b]; n=dnX(n,a); }
   else if(b==5||b==6){
@@ -49,7 +51,7 @@ void oynat(inout vec3 p,inout vec3 n){
     a=.55*sin(q)*yu*w; p=dnX(p-uPv[k],a)+uPv[k]; n=dnX(n,a);
   } else if(b==16){ a=(-.1*sin(f*2.)*yu-.06*sin(uZaman*.8+instanceMatrix[3].z)*(1.-yu)-.12*yu)*w; p=dnX(p-uPv[16],a)+uPv[16]; n=dnX(n,a); }
   else if(b==17){ a=-(.35*yu+.12*sin(uZaman*1.7+instanceMatrix[3].x))*w; p=dnX(p-uPv[17],a)+uPv[17]; n=dnX(n,a); }
-  if(b<=7&&b!=1&&b!=2){ float g=smoothstep(.8,1.3,p.y-uAt*.55); if(uTur<.5||uTur>2.5){ a=(.5*kk-.45*vr)*g; p=dnY(p,-a); n=dnY(n,-a);} a=-(.09*yu*ar+.22*vr+.02*sin(uZaman*1.8+instanceMatrix[3].x))*g; vec3 m=vec3(0.,.95+uAt*.55,0.); p=dnX(p-m,a)+m; n=dnX(n,a); }
+  if((b<=7&&b!=1&&b!=2)||(b==18&&uPv[7].y>0.)){ float g=smoothstep(.8,1.3,p.y-uAt*.55); a=.13*sin(f)*yu*ar*g; p=dnY(p,a); n=dnY(n,a); if(uTur<.5||uTur>2.5){ a=(.5*kk-.45*vr)*g; p=dnY(p,-a); n=dnY(n,-a);} a=-(.09*yu*ar+.22*vr+.02*sin(uZaman*1.8+instanceMatrix[3].x))*g; vec3 m=vec3(0.,.95+uAt*.55,0.); p=dnX(p-m,a)+m; n=dnX(n,a); }
   float zp=yu*(uAt>.5?.07*sin(f*2.):.045*abs(cos(f))); if(b<8||b>=16) p.y+=zp;
   if(o>0.){ float d=smoothstep(0.,.45,o); a=1.5*d*d; float c=cos(a),q=sin(a); p=vec3(p.x*c+p.y*q,-p.x*q+p.y*c+.28*d,p.z); n=vec3(n.x*c+n.y*q,-n.x*q+n.y*c,n.z); p.y-=.9*smoothstep(.75,1.,o); }
 }
@@ -71,7 +73,7 @@ export function malzeme(model, golge) {
     if (golge) { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', KIRP); return; }
     s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `${KIRP}
       vec3 uk=vec3(vU.x,-vU.y,vKat+.1); vec3 c0=texture(uRenk,uk).rgb; gYz=texture(uYuzey,uk).rgb; vec3 tn=pow(vTon.rgb*2.008,vec3(2.2)); int k=int(vKat+.5);
-      vec3 tkr=vRenk*(.35+dot(c0,vec3(.45,.5,.2))*1.05); c0=mix(c0*tn,tkr,vTk); c0*=mix(.6,1.,vTon.a); gMet=(k==10||k==11)?.92:k==22?.8:k==21?1.-smoothstep(.45,.75,gYz.b):0.;
+      vec3 tkr=vRenk*tn*(.35+dot(c0,vec3(.45,.5,.2))*1.05); c0=mix(c0*tn,tkr,vTk); c0*=mix(.6,1.,vTon.a); gMet=(k==10||k==11||k==27||k==28)?.92:k==22?.8:k==21?1.-smoothstep(.45,.75,gYz.b):0.;
       gKor=k==24?c0*c0*4.2*(.75+.25*sin(uZaman*5.+vDunya.x*3.+vDunya.y*4.)):vec3(0.); if(vEk.y>0.) c0=mix(c0,vEk.y<1.5?vec3(.25,.9,.35):vec3(1.,.15,.08),.6); diffuseColor.rgb=c0;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(gYz.b,.2,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gMet;')
       .replace('#include <normal_fragment_maps>', `{ vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition); vec2 s0=dFdx(vU),s1=dFdy(vU); vec3 a1=cross(q1,normal),a0=cross(normal,q0); vec3 t=a1*s0.x+a0*s1.x,b=a1*s0.y+a0*s1.y; float d=max(dot(t,t),dot(b,b)); float sc=d==0.?0.:inversesqrt(d); vec3 nn=vec3(gYz.xy*2.-1.,0.); nn.z=sqrt(max(.05,1.-dot(nn.xy,nn.xy))); normal=normalize(t*sc*nn.x+b*sc*nn.y+normal*nn.z); }`)
