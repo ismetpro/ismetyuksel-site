@@ -41,6 +41,7 @@ input[type=range]{display:block;width:100%;accent-color:var(--ink)}
 progress{width:100%;height:8px;accent-color:var(--safety)}
 #roles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:5px 0 16px;padding:0;border:0}
 #modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px;padding:0;border:0}
+#modes label:last-child{grid-column:1/-1}
 #modes legend{font-weight:600;font-size:14px;padding:0 0 6px}
 #modes label{margin:0;font-size:14px;padding:9px 11px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--line);cursor:pointer;background:#fff}
 #modes small{display:block;font-weight:400;font-size:12.5px;color:var(--mute)}
@@ -80,6 +81,9 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
 #room strong{font-size:20px;letter-spacing:.14em;color:var(--safety)}
 #room ul{list-style:none;margin:3px 0 0;padding:0}
 #keys{position:absolute;right:14px;top:12px;font-size:13px;background:var(--panel);padding:6px 12px;border-radius:7px}
+body.giant:not(.touch) #gauge{bottom:74px}
+.touch #credit{left:16px;right:auto;top:max(12px,env(safe-area-inset-top));bottom:auto;font-size:10px}
+#credit{position:absolute;right:14px;bottom:6px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000;opacity:.85}
 #toasts{position:absolute;left:0;right:0;top:15%;display:flex;flex-direction:column;align-items:center;gap:6px}
 #toasts div{background:var(--panel);padding:6px 15px;border-radius:6px;font-weight:600}
 #gauge{position:absolute;right:14px;bottom:18px;background:var(--panel);padding:7px 13px;border-radius:7px;font-size:14px;font-variant-numeric:tabular-nums}
@@ -146,6 +150,7 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
   <div class="left"><div id="plan" hidden></div><div id="room" hidden>Oda <strong id="room-code"></strong><ul id="people"></ul></div></div>
   <div id="keys">H: tuşlar · Esc: menü</div>
   <div id="toasts" role="status"></div>
+  <div id="credit" hidden>Harita © OpenStreetMap katkıcıları, Overture Maps</div>
   <div id="gauge" hidden></div>
   <div id="bottom"><div id="hint"></div><div id="label"></div><div id="hotbar"></div></div>
 </div>
@@ -167,14 +172,14 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
     <p>Arsa hazır, malzeme geldi. Tek başına ya da arkadaşlarınla aynı evi inşa et.</p>
     <p id="touch-note">Telefonu yan tut: solda yürü, sağda bak, düğmelerle inşa et.</p>
     <label>Adın<input type="text" id="name" maxlength="16" autocomplete="off" required></label>
-    <fieldset id="modes"><legend>Mod (odaya katılırken kuranınki geçerli)</legend><label><input type="radio" name="mode" value="sandbox">Sandbox<small>Serbest inşaat, kural yok</small></label><label><input type="radio" name="mode" value="classic">Klasik<small>550 binadan birini şemasına göre yap</small></label></fieldset>
+    <fieldset id="modes"><legend>Mod (odaya katılırken kuranınki geçerli)</legend><label><input type="radio" name="mode" value="sandbox">Sandbox<small>Serbest inşaat, kural yok</small></label><label><input type="radio" name="mode" value="classic">Klasik<small>550 binadan birini şemasına göre yap</small></label><label><input type="radio" name="mode" value="wonders">Dünya Harikaları<small>Burj Khalifa gibi 10 gökdelen, gerçek İzmir'de</small></label></fieldset>
     <div id="picker" hidden>
       <canvas id="building-view" width="920" height="400" aria-hidden="true"></canvas>
-      <div id="building-title"><strong id="building-name"></strong><button type="button" id="previous" aria-label="Önceki bina">◀</button><input type="number" id="building" min="1" inputmode="numeric" aria-label="Bina numarası, 550 bina"><button type="button" id="next" aria-label="Sonraki bina">▶</button></div>
+      <div id="building-title"><strong id="building-name"></strong><button type="button" id="previous" aria-label="Önceki bina">◀</button><input type="number" id="building" min="1" inputmode="numeric" aria-label="Bina numarası"><button type="button" id="next" aria-label="Sonraki bina">▶</button></div>
       <p id="building-info"></p>
       <input type="range" id="building-range" min="1" step="1" aria-label="Bina, küçükten büyüğe">
       <div id="groups"></div>
-      <button type="button" id="random" style="width:100%;margin-top:8px">Rastgele bina (550 bina)</button>
+      <button type="button" id="random" style="width:100%;margin-top:8px"></button>
     </div>
     <fieldset id="roles"><legend style="font-weight:600;font-size:14px;padding:0 0 6px">Rolün (yalnızca görünüşü değiştirir)</legend></fieldset>
     <label>Görüntü<select id="quality"><option value="ultra">Çok yüksek (güçlü ekran kartı)</option><option value="high">Yüksek</option><option value="medium">Orta</option><option value="low">Düşük</option><option value="phone">Telefon (hızlı)</option></select></label>
@@ -198,6 +203,7 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
       <dt>Üst sıra</dt><dd>malzeme ve alet seç (çelik bara yeniden dokun: I profil / demir)</dd>
       <dt>Al</dt><dd>baktığın malzemeyi geri al</dd>
       <dt>Klasik mod</dt><dd>sol üstteki yazıya dokun: sıradaki alet eline gelir · işaretli yere bak, büyük düğmeyi basılı tutup gezdir · iş bitince alet kendi değişir</dd>
+      <dt>Dünya Harikaları</dt><dd>Sıradaki iş: doğru makineye biner · Çalış: basılı tut · Kat ▲▼ ve Asansör: katlara çık · Dron: kuleyi dışarıdan gör</dd>
       <dt>Merdiven</dt><dd>duvara bakıp kur · üstüne yürü: çık · geri: in</dd>
       <dt>Bordex</dt><dd>duvara harç sür, levhayı duvara tut; kendisi hizalanır ve yapışır</dd>
     </dl>
@@ -207,6 +213,7 @@ progress{width:100%;height:8px;accent-color:var(--safety)}
       <dt>Sol tık</dt><dd>koy ya da aleti kullan · malayla basılı tut: harcı boydan boya sür</dd>
       <dt>Bordex</dt><dd>duvara harç sür, levhayı duvara tut; kendisi hizalanır ve yapışır</dd>
       <dt>Klasik mod</dt><dd>X: sıradaki alet eline gelir · işaretli yere bak, sol tıkı basılı tutup gezdir · iş bitince alet kendi değişir</dd>
+      <dt>Dünya Harikaları</dt><dd>G: sıradaki işin makinesine bin · sol tık basılı: çalış · tekerlek + R: asansör · V: dron · E: bin / in</dd>
       <dt>Merdiven (0)</dt><dd>duvara bakıp kur · W: çık · S: in · Boşluk: atla</dd>
       <dt>Sağ tık</dt><dd>koyduğun malzemeyi geri al</dd>
       <dt>Tekerlek, R, T</dt><dd>serbest çevir (Shift: 1°), 90° çevir, yatır/dik · F+tekerlek: eğ</dd>

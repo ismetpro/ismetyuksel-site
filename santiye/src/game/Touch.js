@@ -20,6 +20,8 @@ const SETS = {
   nozzle: { row: [], pad: [], act: 'Dök' },
   contractor_chair: { row: [], pad: [] },
 };
+const GIANT = [['Sıradaki iş', 'KeyG'], ['Dron', 'KeyV']];
+const HOIST = [['Kat ▼', '@right', 'Asansör: bir kat aşağı'], ['Kat ▲', '@left', 'Asansör: bir kat yukarı'], ['Asansör', 'KeyR']];
 const ACTS = { hammer: 'Çak', trowel: 'Harç sür', sledgehammer: 'Vur', shovel: 'Kaz', cutting_saw: 'Kes' };
 
 export class Touch {
@@ -145,6 +147,7 @@ export class Touch {
   /** Eldekine ya da binilen makineye göre düğmeler; yalnızca değişince yazılır. */
   update(player) {
     const { place, held, placing } = player;
+    if (player.noBar) return void this.updateOperator(player);
     const type = place && (place.seat === 'nozzle' ? 'nozzle' : place.object.type);
     const offer = place ? 'Bırak' : player.target?.id ? player.prompt.replace(/^E: /, '') : '';
     const leave = place && ['driver', 'sit'].includes(place.seat) ? 'İn' : offer;
@@ -162,6 +165,22 @@ export class Touch {
     this.fill(this.row, set ? set.row : held === 'ladder' ? LADDER : placing ? BUILD : []);
     this.fill(this.pad, set?.pad ?? []);
     this.pad.classList.toggle('wide', (set?.pad.length ?? 0) > 6);
+  }
+
+  /** Dünya harikaları: her durumda aynı birkaç düğme. */
+  updateOperator({ place, target }) {
+    const offer = place ? 'İn' : target?.id ? target.text.replace(/^E: /, '') : '';
+    const shown = `giant,${offer}`;
+    if (shown === this.shown) return;
+    this.shown = shown;
+    this.act.hidden = false;
+    this.act.textContent = 'Çalış';
+    this.use.hidden = !offer;
+    this.use.textContent = offer;
+    this.jump.hidden = Boolean(place);
+    this.take.hidden = true;
+    this.fill(this.row, place ? [...GIANT, ['Kamera', 'KeyC']] : [...GIANT, ...HOIST]);
+    this.fill(this.pad, []);
   }
 
   fill(parent, list) {

@@ -22,7 +22,7 @@ export function cleanState(state) {
   if (!state || !Array.isArray(state.p) || state.p.length !== 3 || !state.p.every(Number.isFinite)) return null;
   const number = (v) => (Number.isFinite(v) ? v : 0);
   return {
-    p: state.p.map((v) => THREE.MathUtils.clamp(v, -200, 200)),
+    p: state.p.map((v) => THREE.MathUtils.clamp(v, -2500, 2500)),
     y: number(state.y),
     t: THREE.MathUtils.clamp(number(state.t), -1.6, 1.6),
     // Kesik parçanın yerine elde gaz beton görünür.

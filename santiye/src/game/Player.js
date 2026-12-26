@@ -72,6 +72,8 @@ export class Player {
     Object.assign(this, { game, id, camera, sound, settings, request, toast });
     this.position = V(((id - 1) % 4) * 0.9 - 1.3, 0.1, -8 - Math.floor((id - 1) / 4) * 0.9);
     this.previous = this.position.clone();
+    this.home = V(0, 0.5, -8);
+    this.sprint = 1;
     this.fall = 0;
     this.drift = V();
     this.airTime = 0;
@@ -855,7 +857,7 @@ export class Player {
     const { concrete, RAPIER } = this.game;
     const wish = V(this.pair('KeyD', 'KeyA') + this.stick.x, 0, this.pair('KeyS', 'KeyW') - this.stick.y);
     if (wish.lengthSq() > 0) wish.clampLength(0, 1).applyAxisAngle(UP, this.yaw);
-    const pace = (this.down('ShiftLeft', 'ShiftRight') || this.stick.run) && this.place === null ? RUN : WALK;
+    const pace = (this.down('ShiftLeft', 'ShiftRight') || this.stick.run) && this.place === null ? RUN * this.sprint : WALK;
     this.airTime = this.grounded ? 0 : this.airTime + dt;
     this.jumpWait = this.down('Space') && !this.jumpHeld ? JUMP_GRACE : this.jumpWait - dt;
     this.jumpHeld = Boolean(this.down('Space'));
@@ -888,7 +890,7 @@ export class Player {
     }
     if (this.grounded) this.fall = Math.max(this.fall, -1);
     else if (this.fall > 0 && done.y < move.y * 0.2) this.fall = 0;
-    if (next.y < -12) return void this.teleport(V(0, 0.5, -8));
+    if (next.y < -12) return void this.teleport(this.home);
     const [dx, dz] = [(next.x - this.position.x) / dt, (next.z - this.position.z) / dt];
     this.speed = Math.hypot(dx, dz);
     // Duvara dayanınca birikmiş hız kalmasın.
@@ -953,8 +955,8 @@ export class Player {
     if (this.thirdPerson) {
       const { RAPIER, world } = this.game;
       const back = V(0, 0, 1).applyEuler(rotation);
-      const far = !place ? 3.4 : place.seat === 'driver' ? 10 : 3.6;
-      const start = camera.position.clone().setY(camera.position.y + (place?.seat === 'driver' ? 1.6 : 0.25));
+      const far = !place ? 3.4 : place.seat === 'driver' ? this.chase ?? 10 : 3.6;
+      const start = camera.position.clone().setY(camera.position.y + (place?.seat === 'driver' ? (this.chase ?? 10) * 0.16 : 0.25));
       const own = place ? this.game.physics.get(place.object.asset) : null;
       const hit = world.castRay(new RAPIER.Ray(start, back), far, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, without(PLAYER_BIT), undefined, undefined, (collider) => !own || this.game.physics.owners.get(collider.handle)?.entry !== own);
       camera.position.copy(start).addScaledVector(back, hit ? Math.max(0.3, hit.timeOfImpact - 0.25) : far);

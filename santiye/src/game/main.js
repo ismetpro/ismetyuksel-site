@@ -14,9 +14,13 @@ import { buildingOf } from './Buildings.js';
 import { UI } from './UI.js';
 import { Finish, advance, bakeSky, detail, createEnvironment, createSky, plantGrass } from './Visuals.js';
 import { GameWorld } from './World.js';
+import { Operator } from '../izmir/Operator.js';
+import { WonderWorld } from '../izmir/Site.js';
+import { wonderOf } from '../izmir/Wonders.js';
 
 /** Her modun kendi kaydı var. */
-const SAVE_KEYS = { sandbox: 'santiye-kayit', classic: 'santiye-kayit-klasik' };
+const SAVE_KEYS = { sandbox: 'santiye-kayit', classic: 'santiye-kayit-klasik', wonders: 'santiye-kayit-harikalar' };
+const SKY = 0xbfd6e6;
 const STEP = 1 / 60;
 /** ratio: en yüksek piksel oranı; ekran kartı yetişmezse çözünürlük kendiliğinden düşer. */
 const QUALITY = {
@@ -49,7 +53,7 @@ function createStage(quality) {
   setTextureAnisotropy(Math.min(baked ? 4 : 8, renderer.capabilities.getMaxAnisotropy()));
 
   const scene = new THREE.Scene();
-  const haze = new THREE.Color(0xbfd6e6);
+  const haze = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(haze, 48, 175);
   const sunDirection = new THREE.Vector3(0.5, 0.78, -0.42).normalize();
   const sky = baked ? new THREE.Object3D() : createSky(haze, sunDirection, clouds);
@@ -58,6 +62,7 @@ function createStage(quality) {
   detail.rich = !plain;
   if (!plain) scene.environment = createEnvironment(renderer, haze, sunDirection);
   scene.environmentIntensity = 0.62;
+  sky.renderOrder = -100; // uzaktaki şehirden önce çizilir
   scene.add(sky, new THREE.HemisphereLight(0xd6e8f7, 0x8a7a62, plain ? 1.55 : 0.5));
   const sun = new THREE.DirectionalLight(0xffecd0, 3.5);
   sun.castShadow = shadow > 0;
@@ -78,11 +83,28 @@ function createStage(quality) {
     camera.updateProjectionMatrix();
   };
   addEventListener('resize', resize);
+  /** Gökdelen şantiyesinde gölge alanı ve görüş geniştir. */
+  let wide = false;
+  const widen = () => {
+    wide = true;
+    // Uzaktaki ince parçalarda tek piksellik aşırı parlamalar ışık lekesine dönmesin.
+    const { ShaderChunk } = THREE;
+    if (!ShaderChunk.opaque_fragment.includes('GLINT')) ShaderChunk.opaque_fragment = `outgoingLight = min(outgoingLight, vec3(12.0)); // GLINT\n${ShaderChunk.opaque_fragment}`;
+    Object.assign(camera, { near: 0.12, far: 3400 });
+    Object.assign(scene.fog, { near: 260, far: 2600 });
+    const span = plain ? 70 : 105;
+    Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: 700 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.12;
+  };
   /** Güneş oyuncuyla kayar; gölge titremesin diye tam metrelerde. */
   const follow = (position) => {
     sky.position.copy(position);
-    sun.target.position.set(Math.round(position.x / 2) * 2, 0, Math.round(position.z / 2) * 2);
-    sun.position.copy(sun.target.position).addScaledVector(sunDirection, 55);
+    const step = wide ? 8 : 2;
+    const snap = (v) => Math.round(v / step) * step;
+    sun.target.position.set(snap(position.x), wide ? snap(Math.max(0, position.y - 20)) : 0, snap(position.z));
+    sun.position.copy(sun.target.position).addScaledVector(sunDirection, wide ? 350 : 55);
   };
   /** Son 40 karenin süresine göre çözünürlüğü ayarlar: hedef saniyede 45-60 kare. */
   const spans = [];
@@ -104,7 +126,7 @@ function createStage(quality) {
     if (polish) polish.render(scene, camera);
     else renderer.render(scene, camera);
   };
-  return { renderer, scene, camera, grass, resize, follow, draw };
+  return { renderer, scene, camera, grass, resize, follow, draw, widen };
 }
 
 /* ========================================================================== */
@@ -129,8 +151,11 @@ class Session {
     this.saveWait = 30;
   }
 
-  createWorld() {
-    this.game = new GameWorld({
+  createWorld(mode) {
+    this.giant = mode === 'wonders';
+    if (this.giant) this.stage.widen();
+    this.game = new (this.giant ? WonderWorld : GameWorld)({
+      rich: detail.rich,
       RAPIER: this.RAPIER,
       scene: this.stage.scene,
       authority: this.authority,
@@ -142,7 +167,7 @@ class Session {
 
   createPlayer() {
     const { settings } = ui;
-    this.player = new Player({
+    this.player = new (this.giant ? Operator : Player)({
       game: this.game,
       id: this.id,
       camera: this.stage.camera,
@@ -302,6 +327,10 @@ class Session {
   hear() {
     const { camera } = this.stage;
     Object.assign(sound.ears, { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: this.player.yaw });
+    if (this.giant) {
+      this.game.hear(sound);
+      return sound.endFrame();
+    }
     const { machines } = this.game;
     for (const machine of machines.list) {
       if (machine.type === 'wheelbarrow') continue;
@@ -314,10 +343,11 @@ class Session {
     if (machines.pouringNow) sound.loop('pour', 'pour', machines.find('concrete_pump').asset.position, 1);
     if (this.player.sawSpeed > 0.05) sound.loop('saw', 'saw', null, this.player.sawSpeed);
     for (const [id, avatar] of this.avatars) if (id !== this.id && avatar.goal?.w) sound.loop(`saw${id}`, 'saw', avatar.character.position, 1);
-    sound.endFrame();
+    return sound.endFrame();
   }
 
   gauge() {
+    if (this.giant) return this.player.gauge();
     const { place } = this.player;
     const machine = place && this.game.machines.machineOf(place.object);
     if (!machine) return '';
@@ -353,7 +383,7 @@ function readSave(mode) {
   try {
     const state = JSON.parse(localStorage.getItem(SAVE_KEYS[mode]));
     // Şemasız klasik kayıt, bina seçimi gelmeden öncekidir; yeni şemaya uymaz.
-    return state?.version === 1 && (mode !== 'classic' || state.plan) ? state : null;
+    return state?.version === 1 && (mode === 'sandbox' || state.plan) ? state : null;
   } catch {
     return null;
   }
@@ -410,22 +440,23 @@ async function start(kind, { code, mode, building, resume }) {
         net.send({ k: 'hello', name: ui.settings.name, role: ui.settings.role });
       });
       net.onClose = finish;
-      session.createWorld();
+      session.createWorld(welcome.state.mode);
       welcome.people.forEach(({ id, name, role }) => id !== session.id && session.addAvatar(id, { name, role }));
       session.createPlayer();
       session.game.restore(welcome.state);
     } else {
       if (net) net.onMessage = (from, message) => session.receive(from, message);
       ui.progress(0.8);
-      session.createWorld();
+      session.createWorld(mode);
       const saved = resume ? readSave(mode) : null;
-      session.game.setMode(mode, building);
-      if (saved) session.game.restore(saved);
+      if (saved && mode === 'wonders') session.game.restore(saved);
+      else session.game.setMode(mode, building);
+      if (saved && mode !== 'wonders') session.game.restore(saved);
       session.createPlayer();
     }
     session.game.world.step(session.game.queue); // çim ekimi zemini ışınla yoklar
     session.game.queue.clear();
-    plantGrass(session.game, stage.grass);
+    if (!session.giant) plantGrass(session.game, stage.grass);
     session.open();
     ui.progress(0.95);
     stage.resize();
@@ -568,8 +599,8 @@ document.addEventListener('visibilitychange', () => {
 
 ui.onMode = (mode) => {
   const saved = readSave(mode);
-  const building = saved?.plan && buildingOf(saved.plan.building);
-  ui.offerSave(saved && (building ? `${building.id}. ${building.name}` : ''));
+  const building = saved?.plan && (mode === 'wonders' ? wonderOf : buildingOf)(saved.plan.building);
+  ui.offerSave(saved && (building ? (mode === 'wonders' ? building.name : `${building.id}. ${building.name}`) : ''));
 };
 ui.onMode(ui.settings.mode);
 if (new URLSearchParams(location.search).has('debug')) window.debugSession = () => session;

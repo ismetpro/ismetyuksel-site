@@ -3,15 +3,45 @@ import * as THREE from 'three';
 import { AssetRegistry, HOTBAR } from '../assets/AssetRegistry.js';
 import { ROLE_PRESETS } from '../assets/WorkerCharacter.js';
 import { BUILDINGS, GROUPS, buildStages, buildingOf, describe, drawBuilding } from './Buildings.js';
+import { WONDERS, buildWonder, silhouette, wonderOf } from '../izmir/Wonders.js';
 import { isTouch } from './Touch.js';
 
 const $ = (id) => document.getElementById(id);
 const SETTINGS_KEY = 'santiye-ayarlar';
 const LABELS = { steel_ibeam: 'I profil çelik', rebar: 'Nervürlü demir', cut_piece: 'Kesik parça', hammer: 'Çekiç' };
 
+/** On kule yan yana, aynı ölçekte; seçilen renkli. */
+function drawSkyline(canvas, chosen) {
+  const pen = canvas.getContext('2d');
+  const { width, height } = canvas;
+  const sky = pen.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, '#7fb0d8');
+  sky.addColorStop(1, '#e6eef2');
+  pen.fillStyle = sky;
+  pen.fillRect(0, 0, width, height);
+  const ground = height - 26;
+  const scale = (ground - 14) / 828;
+  const css = (color, k = 1) => `rgb(${[16, 8, 0].map((shift) => Math.round(((color >> shift) & 255) * k)).join()})`;
+  WONDERS.forEach((wonder, i) => {
+    const on = wonder === chosen;
+    for (const { x, w, y0, y1, color, dark } of silhouette(wonder)) {
+      const left = (width * (i + 0.5)) / WONDERS.length + (x - w / 2) * scale;
+      pen.fillStyle = on ? css(color, dark ? 0.72 : 0.62) : 'rgba(70,92,112,.3)';
+      pen.fillRect(left, ground - y1 * scale, Math.max(1.4, w * scale), (y1 - y0) * scale + (on ? 0 : 0.0));
+    }
+    if (!on) return;
+    pen.fillStyle = '#1d2a35';
+    pen.font = '700 22px system-ui, sans-serif';
+    pen.textAlign = 'center';
+    pen.fillText(`${wonder.height} m`, (width * (i + 0.5)) / WONDERS.length, height - 5);
+  });
+  pen.fillStyle = '#8a7a62';
+  pen.fillRect(0, ground, width, 3);
+}
+
 export class UI {
   constructor() {
-    this.settings = { name: '', role: 'amele', mode: 'sandbox', building: 1, quality: isTouch() ? 'phone' : 'high', sensitivity: 1, volume: 0.7 };
+    this.settings = { name: '', role: 'amele', mode: 'sandbox', building: 1, wonder: 10, quality: isTouch() ? 'phone' : 'high', sensitivity: 1, volume: 0.7 };
     try {
       Object.assign(this.settings, JSON.parse(localStorage.getItem(SETTINGS_KEY)));
     } catch {
@@ -58,7 +88,7 @@ export class UI {
       if (!this.settings.name) return this.menuError('Önce adını yaz.');
       if (kind === 'join' && code.length !== 4) return this.menuError('Oda kodu dört harftir.');
       this.menuError('');
-      return this.onStart(kind, { code, mode: this.settings.mode, building: this.settings.building, resume: $('continue').checked && !$('continue-row').hidden });
+      return this.onStart(kind, { code, mode: this.settings.mode, building: this.wonders ? this.settings.wonder : this.settings.building, resume: $('continue').checked && !$('continue-row').hidden });
     });
     // Kod kutusunda Enter, odaya katılır.
     $('code').addEventListener('keydown', (event) => {
@@ -81,7 +111,6 @@ export class UI {
       button.addEventListener('click', () => this.pick(Math.round(size * (i + 0.5))));
       return button;
     }));
-    $('building').max = $('building-range').max = BUILDINGS.length;
     $('building-range').addEventListener('input', (event) => this.pick(event.target.value));
     $('building').addEventListener('change', (event) => this.pick(event.target.value));
     $('building').addEventListener('keydown', (event) => {
@@ -89,18 +118,49 @@ export class UI {
       event.preventDefault(); // Enter binayı seçer, oyunu başlatmaz
       this.pick(event.target.value);
     });
-    $('previous').addEventListener('click', () => this.pick(this.settings.building - 1));
-    $('next').addEventListener('click', () => this.pick(this.settings.building + 1));
-    $('random').addEventListener('click', () => this.pick(1 + Math.floor(Math.random() * BUILDINGS.length)));
-    this.pick(this.settings.building, false);
+    $('previous').addEventListener('click', () => this.pick(this.chosen - 1));
+    $('next').addEventListener('click', () => this.pick(this.chosen + 1));
+    $('random').addEventListener('click', () => this.pick(1 + Math.floor(Math.random() * (this.wonders ? WONDERS : BUILDINGS).length)));
     this.showPicker();
   }
 
   showPicker() {
-    $('picker').hidden = this.settings.mode !== 'classic';
+    $('picker').hidden = this.settings.mode === 'sandbox';
+    const { length } = this.wonders ? WONDERS : BUILDINGS;
+    $('building').max = $('building-range').max = length;
+    $('groups').hidden = this.wonders;
+    $('random').textContent = this.wonders ? 'Rastgele gökdelen' : `Rastgele bina (${length} bina)`;
+    this.pick(this.chosen, false);
+  }
+
+  get wonders() {
+    return this.settings.mode === 'wonders';
+  }
+
+  get chosen() {
+    return this.wonders ? this.settings.wonder : this.settings.building;
+  }
+
+  pickWonder(id) {
+    const wonder = wonderOf(id);
+    this.settings.wonder = wonder.id;
+    $('building').value = $('building-range').value = wonder.id;
+    $('building-name').textContent = wonder.name;
+    const jobs = buildWonder(wonder).reduce((sum, { slots }) => sum + slots.length, 0);
+    $('building-info').textContent = `${wonder.city} · ${wonder.height} m, ${wonder.floors} kat, -2. kata kadar otopark · ${jobs} iş · şantiye: Folkart Towers'ın yeri, Bayraklı`;
+    drawSkyline($('building-view'), wonder);
   }
 
   pick(id, byHand = true) {
+    if (this.wonders) this.pickWonder(id);
+    else this.pickBuilding(id);
+    if (!byHand) return;
+    // Yeni bina seçen, kayıtlı şantiyeyi değil onu istiyordur.
+    $('continue').checked = false;
+    this.save();
+  }
+
+  pickBuilding(id) {
     const building = buildingOf(id);
     this.settings.building = building.id;
     $('building').value = $('building-range').value = building.id;
@@ -109,10 +169,6 @@ export class UI {
     $('building-info').textContent = `${describe(building)} · ${stages.length} aşama, ${stages.reduce((sum, { slots }) => sum + slots.length, 0)} iş`;
     [...$('groups').children].forEach((button, i) => button.classList.toggle('on', i === building.group));
     drawBuilding($('building-view'), building);
-    if (!byHand) return;
-    // Yeni bina seçen, kayıtlı şantiyeyi değil onu istiyordur.
-    $('continue').checked = false;
-    this.save();
   }
 
   change(key, value) {
@@ -206,7 +262,7 @@ export class UI {
     this.hintsOff ||= isTouch(); // telefonda düğmelerin üstü yazılı
     this.text('hint', this.hintsOff ? '' : player.hint);
     $('hint').hidden = this.hintsOff;
-    this.text('label', player.place ? '' : LABELS[held] ?? entry.label);
+    this.text('label', player.place || player.noBar ? '' : LABELS[held] ?? entry.label);
     this.text('gauge', gauge);
     $('gauge').hidden = !gauge;
     const { plan: blueprint } = player.game;
@@ -214,12 +270,14 @@ export class UI {
     const idle = need && need !== (player.place ? 'concrete' : held);
     const plan = blueprint ? blueprint.text() + (idle ? (isTouch() ? ' · dokun: eline al' : ' · X: eline al') : '') : '';
     this.text('plan', plan);
+    $('credit').hidden = !player.noBar;
+    document.body.classList.toggle('giant', Boolean(player.noBar));
     $('plan').hidden = !plan;
     $('cross').hidden = player.thirdPerson;
     const key = `${player.slot}:${player.variant}:${Boolean(player.place)}`;
     if (this.last.slot === key) return;
     this.last.slot = key;
-    $('hotbar').hidden = Boolean(player.place);
+    $('hotbar').hidden = Boolean(player.place) || Boolean(player.noBar);
     HOTBAR.forEach((item, i) => {
       const slot = $('hotbar').children[i];
       slot.classList.toggle('on', item.slot === player.slot);
