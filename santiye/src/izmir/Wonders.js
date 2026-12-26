@@ -3,6 +3,7 @@
  * sadeleştirilmiş. Bütün ölçüler metre; orijin temel çukurunun ortası, y = 0 zemin.
  */
 import * as THREE from 'three';
+import { SKINS, beam, crownOf, dressing, entrance, ornaments, skinPane } from './Facades.js';
 
 export const PIT = 48; // çukurun yarı kenarı
 const RAFT = -7.8; // otopark -2
@@ -36,10 +37,10 @@ function even(floors, n) {
 }
 const spire = (from, to, r0, r1, n, x = 0) => Array.from({ length: n }, (_, i) => ({ r: lerp(r0, r1, i / Math.max(1, n - 1)), x, y0: lerp(from, to, i / n), y1: lerp(from, to, (i + 1) / n) }));
 
-/** cells(i, n, t, kat): i. etabın (1..n) gövdesi; core: çekirdek kenarı; roof: son kat tavanı */
+/** cells(i, n, t, kat): i. etabın (1..n) gövdesi; flow: gövde etap içinde de incelir; core: çekirdek kenarı; roof: son kat tavanı */
 const SPECS = [
   {
-    name: 'The Shard', city: 'Londra', height: 310, roof: 290, floors: 95, glass: 0xa8c4d2, lifts: even(95, 20), core: 16,
+    name: 'The Shard', city: 'Londra', height: 310, roof: 290, floors: 95, glass: 0xc4dae4, lifts: even(95, 20), core: 16, flow: true,
     cells: (i, n, t) => [box(0, 0, lerp(62, 12, t), lerp(62, 12, t) * 0.86)],
     crown: () => [{ w: 9, d: 0.6, x: 0, z: 3.4, y0: 290, y1: 310, glass: true }, { w: 0.6, d: 7, x: -4, z: 0, y0: 290, y1: 306, glass: true }, { w: 7, d: 0.6, x: 0, z: -3.4, y0: 290, y1: 302, glass: true }],
   },
@@ -68,7 +69,7 @@ const SPECS = [
     crown: () => spire(381, 443, 2.4, 0.4, 4),
   },
   {
-    name: 'Petronas Kuleleri', city: 'Kuala Lumpur', height: 452, roof: 392, floors: 88, glass: 0x96aab6, trim: 0xd4d8da, lifts: even(88, 18), core: 11, cores: [[-26, 0], [26, 0]],
+    name: 'Petronas Kuleleri', city: 'Kuala Lumpur', height: 452, roof: 392, floors: 88, glass: 0x96aab6, trim: 0xd4d8da, lifts: even(88, 18), core: 11, cores: [[-26, 0], [26, 0]], flow: true,
     cells: (i, n, t) => {
       const w = lerp(28, 15, Math.max(0, (t - 0.55) / 0.45));
       return [-26, 26].flatMap((x) => [box(x, 0, w, w), box(x, 0, w, w, Math.PI / 4)]);
@@ -77,17 +78,24 @@ const SPECS = [
     crown: () => [{ w: 24, d: 5, x: 0, z: 0, y0: 170, y1: 178, glass: true }, ...spire(392, 452, 5, 0.4, 5, -26), ...spire(392, 452, 5, 0.4, 5, 26)],
   },
   {
-    name: 'Taipei 101', city: 'Taipei', height: 508, roof: 438, floors: 101, glass: 0x588c84, trim: 0x96bab0, lifts: [5, 5, 5, 5, 5, ...Array(16).fill(4), 6, 6], core: 16,
+    name: 'Taipei 101', city: 'Taipei', height: 508, roof: 438, floors: 101, glass: 0x7fb8aa, trim: 0x96bab0, lifts: [5, 5, 5, 5, 5, ...Array(16).fill(4), 6, 6], core: 16,
     cells: (i, n, t, floor) => {
       if (i <= 5) return [box(0, 0, lerp(62, 48, i / 5), lerp(62, 48, i / 5))];
       if (floor > 89) return i === 22 ? [box(0, 0, 28, 28)] : [box(0, 0, 20, 20)];
-      const w = i % 2 === 0 ? 44 : 50; // sekiz bambu boğumu
+      const w = i % 2 === 0 ? 45 : 49; // sekiz bambu boğumu
+      return [box(0, 0, w, w - 9), box(0, 0, w - 9, w)];
+    },
+    // Taban yukarı doğru daralır, boğumlar dışa açılır.
+    ends: (i, n, end) => {
+      if (i <= 5) return [box(0, 0, lerp(65, 48, (i - 1 + end) / 5), lerp(65, 48, (i - 1 + end) / 5))];
+      if (i > 21) return null;
+      const w = (i % 2 === 0 ? 43 : 47) + end * 4;
       return [box(0, 0, w, w - 9), box(0, 0, w - 9, w)];
     },
     crown: () => spire(438, 508, 4, 0.5, 5),
   },
   {
-    name: 'Willis Kulesi', city: 'Chicago', height: 527, roof: 442, floors: 108, glass: 0x2c323a, lifts: even(108, 24), core: 14,
+    name: 'Willis Kulesi', city: 'Chicago', height: 527, roof: 442, floors: 108, glass: 0x4a4640, lifts: even(108, 24), core: 14,
     cells: (i, n, t, floor) => {
       const last = [[50, 90, 66], [108, 108, 90], [66, 90, 50]]; // demet borular
       const up = (a, b) => (last[a]?.[b] ?? -9) + 2 >= floor;
@@ -98,12 +106,12 @@ const SPECS = [
     crown: () => [...spire(442, 527, 2, 0.6, 4, -17), ...spire(442, 520, 2, 0.6, 4, 6)],
   },
   {
-    name: 'Lotte World Tower', city: 'Seul', height: 555, roof: 515, floors: 123, glass: 0xbaccd6, lifts: even(123, 25), core: 18,
+    name: 'Lotte World Tower', city: 'Seul', height: 555, roof: 515, floors: 123, glass: 0xbaccd6, lifts: even(123, 25), core: 18, flow: true,
     cells: (i, n, t) => [cyl(0, 0, lerp(36, 17, t ** 1.4))],
     crown: () => [{ w: 24, d: 1.2, x: 0, z: 10, y0: 515, y1: 555, glass: true }, { w: 24, d: 1.2, x: 0, z: -10, y0: 515, y1: 555, glass: true }, { w: 1.2, d: 19, x: 12, z: 0, y0: 515, y1: 548, glass: true }],
   },
   {
-    name: 'Shanghai Tower', city: 'Şanghay', height: 632, roof: 600, floors: 128, glass: 0xaac6d6, lifts: even(128, 26), core: 20,
+    name: 'Shanghai Tower', city: 'Şanghay', height: 632, roof: 600, floors: 128, glass: 0xaac6d6, lifts: even(128, 26), core: 20, flow: true,
     cells: (i, n, t) => {
       const k = lerp(1, 0.55, t); // 120 derece burulan üç köşe
       return [cyl(0, 0, 24 * k), ...[0, 1, 2].map((c) => around(cyl(21 * k, 0, 16 * k), ((120 * c + 120 * t) * Math.PI) / 180))];
@@ -111,7 +119,7 @@ const SPECS = [
     crown: () => [{ r: 13, y0: 600, y1: 616, x: 0, glass: true }, { r: 10, y0: 616, y1: 632, x: 0, glass: true }],
   },
   {
-    name: 'Merdeka 118', city: 'Kuala Lumpur', height: 679, roof: 519, floors: 118, glass: 0x8ca8bc, lifts: even(118, 25), core: 19,
+    name: 'Merdeka 118', city: 'Kuala Lumpur', height: 679, roof: 519, floors: 118, glass: 0x8ca8bc, lifts: even(118, 25), core: 19, flow: true,
     cells: (i, n, t) => {
       const w = lerp(60, 30, t);
       return [box(0, 0, w, w), box(0, 0, w * 0.86, w * 0.86, Math.PI / 4)];
@@ -134,7 +142,7 @@ const SPECS = [
     crown: () => spire(585, 828, 7, 0.5, 11),
   },
 ];
-export const WONDERS = Object.freeze(SPECS.map((spec, i) => Object.freeze({ ...spec, id: i + 1 })));
+export const WONDERS = Object.freeze(SPECS.map((spec, i) => Object.freeze({ ...spec, id: i + 1, skin: SKINS[i] })));
 export const wonderOf = (id) => WONDERS[Math.min(WONDERS.length, Math.max(1, Math.round(Number(id)) || WONDERS.length)) - 1];
 
 /** Etapların kotları ve katları. */
@@ -144,7 +152,13 @@ export function liftsOf(spec) {
   return spec.lifts.map((floors, i) => {
     const lift = { y0: G + floor * high, y1: G + (floor + floors) * high, from: floor + 1, to: floor + floors, floors, high };
     floor += floors;
-    lift.cells = spec.cells(i + 1, spec.lifts.length, (i + 0.5) / spec.lifts.length, lift.to);
+    const n = spec.lifts.length;
+    const cut = (t) => spec.cells(i + 1, n, t, lift.to);
+    lift.index = i;
+    lift.cells = cut((i + 0.5) / n);
+    /** Etabın alt ve üst kesiti. */
+    lift.foot = spec.ends?.(i + 1, n, 0) ?? (spec.flow ? cut(i / n) : lift.cells);
+    lift.top = spec.ends?.(i + 1, n, 1) ?? (spec.flow ? cut((i + 1) / n) : lift.cells);
     return lift;
   });
 }
@@ -272,7 +286,7 @@ export function buildWonder(spec) {
   const trim = spec.trim ? 'trim' : 'steel';
   let form = null;
   lifts.forEach((lift, index) => {
-    const { y0, y1, cells } = lift;
+    const { y0, y1, cells, foot, top } = lift;
     const [tall, middle] = [y1 - y0, (y0 + y1) / 2];
     const tag = `${lift.from}–${lift.to}`;
     const [main] = cells;
@@ -288,18 +302,22 @@ export function buildWonder(spec) {
     pour(cores.map(([x, z]) => slab([wide, tall, wide], at(x, middle, z))), size, at(0, middle, 0), { needs: [form] });
 
     stage('steel', tag);
-    const frames = cells.map((cell) => {
-      const base = frameOf(cell, middle);
+    const frames = foot.map((cell, c) => {
+      const base = frameOf(cells[c], middle);
       const visual = [];
+      const [low, high] = [frameOf(cell, y0), frameOf(top[c], y1)];
+      const shrink = top[c].r ? top[c].r / cell.r : top[c].w / cell.w;
+      const upper = top[c].r ? top[c] : { w: top[c].w, d: top[c].d };
       let posts;
       if (cell.r) {
         const n = cell.r > 14 ? 8 : 5;
         posts = Array.from({ length: n }, (_, k) => [Math.cos(((k + 1) / n) * Math.PI * 2) * (cell.r - 0.7), Math.sin(((k + 1) / n) * Math.PI * 2) * (cell.r - 0.7)]);
       } else {
         posts = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => [sx * (cell.w / 2 - 0.7), sz * (cell.d / 2 - 0.7)]));
-        for (const s of [-1, 1]) visual.push(piece(trim, [cell.w - 0.6, 0.6, 0.4], mul(base, at(0, tall / 2 - 0.7, s * (cell.d / 2 - 0.7)))), piece(trim, [0.4, 0.6, cell.d - 0.6], mul(base, at(s * (cell.w / 2 - 0.7), tall / 2 - 0.7, 0))));
+        for (const s of [-1, 1]) visual.push(piece(trim, [upper.w - 1, 0.6, 0.4], mul(high, at(0, -0.7, s * (upper.d / 2 - 0.9)))), piece(trim, [0.4, 0.6, upper.d - 1], mul(high, at(s * (upper.w / 2 - 0.9), -0.7, 0))));
       }
-      for (const [x, z] of posts) visual.push(piece(trim, [0.8, tall, 0.8], mul(base, at(x, 0, z))));
+      // Direkler gövdeyle birlikte eğilir.
+      for (const [x, z] of posts) visual.push({ ...beam(trim, move(low, V(x, 0, z)), move(high, V(x * shrink, 0, z * shrink)), V(0, 0, 1), 0.8, 0.8), ghost: false, deco: false, color: undefined });
       return { visual, base, post: posts[0], cell };
     });
     // Vinç bir seferde birkaç gövdenin çeliğini kaldırır: etap başına en çok üç kaldırış.
@@ -322,26 +340,27 @@ export function buildWonder(spec) {
     stage('floors', tag);
     const parts = [];
     for (let f = 1; f <= lift.floors; f++) {
-      for (const cell of cells) {
+      foot.forEach((low, c) => {
+        const cell = Object.fromEntries(Object.entries(low).map(([key, a]) => [key, typeof a === 'number' ? lerp(a, top[c][key], f / lift.floors) : a]));
         const base = frameOf(cell, y0 + f * lift.high - 0.2);
         parts.push(cell.r ? piece('concrete', [0.4, cell.r * 2 + 0.3, cell.r * 2 + 0.3], mul(base, UP), 'cylinder') : slab([cell.w + 0.3, 0.4, cell.d + 0.3], base));
-      }
+      });
     }
     const w = main.r ? main.r * 2 : Math.max(main.w, main.d);
     pour(parts, [spec.cores ? 80 : w, 0.6, w], at(0, y1 - 0.3, 0), { pace: 0.34, reveal: true });
 
     stage('glass', tag);
+    // Yuvarlak gövdeler ve ön-doğu, arka-batı yüzleri iki ayrı kaldırıştır; kiriş ve kuşaklar camla gelir.
     const groups = [[], []];
-    for (const cell of cells) {
-      const base = frameOf(cell, middle);
-      if (cell.r) {
-        groups[0].push(piece('glass', [tall - 0.05, cell.r * 2, cell.r * 2], mul(base, UP), 'tube', { ghost: true }));
-        continue;
-      }
-      [['s', 0, cell.w, cell.d], ['n', Math.PI, cell.w, cell.d], ['e', Math.PI / 2, cell.d, cell.w], ['w', -Math.PI / 2, cell.d, cell.w]].forEach(([side, angle, across, deep], g) => {
-        if (!cell.open[side]) groups[g % 2].push(piece('glass', [across, tall - 0.05, 0.2], mul(base, turnY(angle), at(0, 0, deep / 2 + 0.16)), 'pane', { ghost: index === 0 && g === 0 }));
-      });
-    }
+    const extras = [[], []];
+    const groupOf = (side) => (side === 'n' || side === 'w' ? 1 : 0);
+    foot.forEach((cell, c) => {
+      for (const { side, piece: pane } of skinPane(cell, top[c], y0, y1, index, foot)) groups[groupOf(side)].push(pane);
+      for (const [side, list] of Object.entries(dressing(spec.skin, cell, top[c], lift, foot, lifts[index + 1]?.foot))) extras[groupOf(side)].push(...list);
+    });
+    extras[0].push(...ornaments(spec.id, lift, lifts.length));
+    if (index === 0) extras[0].push(...cores.flatMap(([x]) => entrance(foot.find((cell) => cell.x === x) ?? foot[0], foot, spec.skin)));
+    groups.forEach((list, g) => list.length && list.push(...extras[g]));
     for (const visual of groups) if (visual.length) put('glass', 'crane', visual[0].size.toArray(), visual[0].matrix, visual, { shape: visual[0].shape === 'tube' ? 'cylinder' : 'box' });
   });
 
@@ -353,7 +372,9 @@ export function buildWonder(spec) {
     const size = c.r ? [h, c.r * 2, c.r * 2] : [c.w, h, c.d];
     const matrix = c.r ? mul(at(c.x ?? 0, y, 0), UP) : at(c.x, y, c.z);
     const shape = c.r ? 'cylinder' : 'box';
-    before = put('spire', 'crane', size, matrix, [piece(c.glass ? 'glass' : trim, size, matrix, shape, { ghost: Boolean(c.glass) })], { needs: before ? [before] : [], shape });
+    const { look, color, size: own, deco } = crownOf(spec.id, c, slots.length);
+    const body = c.glass ? piece('glass', size, matrix, shape, { ghost: true }) : piece(look ?? trim, own ?? size, matrix, shape, { color });
+    before = put('spire', 'crane', size, matrix, [body, ...deco], { needs: before ? [before] : [], shape });
   }
   stage('stripForm');
   add({ kind: 'strip', type: 'hook', vehicle: 'crane', size: form.size, matrix: form.matrix, target: form });

@@ -8,6 +8,7 @@ import { AssetRegistry } from '../assets/AssetRegistry.js';
 import { PLAYER_BIT, without } from '../game/groups.js';
 import { spinMixerDrum } from '../assets/VehiclesAndMachines.js';
 import { GameWorld } from '../game/World.js';
+import { getMaterial, getTileMeters } from '../assets/ProceduralTextures.js';
 import { Bricks, sized, textured } from './Bricks.js';
 import { createCity, createLabels, mapMatrix, solidCity } from './City.js';
 import { LOAD_GAP, RIGS, RIG_NAMES, Rig } from './Rigs.js';
@@ -36,7 +37,10 @@ const JOBS = {
 const THIN = new Set(['line', 'rebar', 'lamp', 'sign', 'form', 'bolt']);
 const LOOKS = {
   concrete: ['concrete_dry', 0xffffff], rebar: ['steel_raw', 0xb87850], hazard: ['hazard_stripes', 0xffffff], line: ['concrete_dry', 0xffffff], car: ['steel_brushed', 0xffffff, { metalness: 0.4, roughness: 0.32, roughnessMap: null, metalnessMap: null }],
-  glassDark: ['black_plastic', 0x8090a0, { roughness: 0.12 }], rubber: ['rubber', 0xffffff], form: ['wood_grain', 0xf09a58], steel: ['steel_raw', 0xd8dde2], trim: ['stucco', 0xffffff], bolt: ['steel_raw', 0x777b82], soil: ['soil', 0xffffff, { bumpScale: 0.6 }], rock: ['soil', 0xa89c90, { bumpScale: 0.6 }], sign: ['steel_brushed', 0x2a68b0],
+  glassDark: ['black_plastic', 0x8090a0, { roughness: 0.12 }], rubber: ['rubber', 0xffffff], form: ['wood_grain', 0xf09a58], steel: ['steel_raw', 0xd8dde2], trim: ['stucco', 0xffffff], bolt: ['steel_raw', 0x777b82],
+  // Cephe malzemeleri; rengi parça verir.
+  bright: ['steel_brushed', 0xffffff, { metalness: 0.75, roughness: 0.42 }], alu: ['steel_brushed', 0xffffff, { metalness: 0.35, roughness: 0.6 }], dark: ['steel_raw', 0xffffff, { metalness: 0.5 }], white: ['stucco', 0xffffff, { roughness: 0.45, bumpScale: 0.3 }], stone: ['stucco', 0xffffff], paleBrick: ['brick_wall', 0xffffff, { pale: true }], mirror: ['black_plastic', 0xffffff, { color: new THREE.Color(0.42, 0.52, 0.58), metalness: 0.45, roughness: 0.16, emissive: new THREE.Color(0xffd9a0), emissiveIntensity: 0.05 }], glow: ['black_plastic', 0xffffff, { emissive: new THREE.Color(0xffe2a0), emissiveIntensity: 0.55, roughness: 0.4 }],
+  soil: ['soil', 0xffffff, { bumpScale: 0.6 }], rock: ['soil', 0xa89c90, { bumpScale: 0.6 }], sign: ['steel_brushed', 0x2a68b0],
 };
 
 /* ========================================================================== */
@@ -353,13 +357,15 @@ export class WonderWorld extends GameWorld {
     let set = this.kits.get(key);
     if (set) return set;
     let materials;
-    if (look === 'glass') materials = towerGlass(this.plan, shape);
+    const taper = look === 'glass' && (shape === 'pane' || shape === 'tube');
+    if (look === 'glass') materials = towerGlass(this.plan, shape, taper);
+    else if (look === 'louver') materials = [sized(getMaterial('steel_raw').clone(), getTileMeters('steel_raw'), shape, { key: 'louver', facade: SLATS })];
     else if (look === 'lamp') materials = [new THREE.MeshBasicMaterial({ color: 0xfff2cc })];
     else {
       const [name, color, changes] = LOOKS[look];
       materials = [textured(name, shape, color, changes)];
     }
-    set = materials.map((material) => new Bricks(this.root, shape, material, { cast: look !== 'glass' || !material.transparent }));
+    set = materials.map((material) => new Bricks(this.root, shape, material, { cast: look !== 'glass' || !material.transparent, taper }));
     this.kits.set(key, set);
     return set;
   }
@@ -375,7 +381,7 @@ export class WonderWorld extends GameWorld {
   lay(piece, slot) {
     const sets = this.kit(piece.look, piece.shape);
     const color = piece.color ?? (piece.look === 'trim' ? this.plan.building.trim : slot.kind === 'pour' && !slot.done && piece.look !== 'glass' ? WET : 0xffffff);
-    const out = { piece, sets, at: sets.map((set) => set.add(piece.matrix, piece.size, color)) };
+    const out = { piece, sets, at: sets.map((set) => set.add(piece.matrix, piece.size, color, piece.taper)) };
     if (piece.text) {
       out.sign = signBoard(piece.text);
       out.sign.position.setFromMatrixPosition(piece.matrix);
@@ -662,8 +668,8 @@ export class WonderWorld extends GameWorld {
   clearWay(slot) {
     if (!this.authority || !this.objects.size || !slot.visual) return;
     const found = new Set();
-    for (const { size, matrix, shape, look } of slot.visual) {
-      if ((THIN.has(look) && look !== 'form') || shape === 'tube') continue;
+    for (const { size, matrix, shape, look, deco } of slot.visual) {
+      if (deco || (THIN.has(look) && look !== 'form') || shape === 'tube') continue;
       const [at, turn] = [V(), new THREE.Quaternion()];
       matrix.decompose(at, turn, V());
       const half = size.clone().multiplyScalar(0.5).subScalar(0.02).max(V(0.01, 0.01, 0.01));
@@ -833,31 +839,72 @@ export class WonderWorld extends GameWorld {
 /* Cam cephe ve tabela                                                         */
 /* ========================================================================== */
 
+/** Mekanik katların panjuru: yatay kanatlar, uzakta düz ton. */
+const SLATS = /* glsl */ `
+  float slatV = vSpan.x > vSpan.y ? vWall.y : vWall.x;
+  float slatW = fwidth(slatV);
+  float slat = fract(slatV / 0.24);
+  diffuseColor.rgb *= mix(0.45 + 0.8 * slat, 0.85, smoothstep(0.06, 0.2, slatW));`;
+
 /** Dışarıdan aynalı cam, içeriden saydam: iki yüz ayrı çizilir. */
-function towerGlass(plan, shape) {
-  const { building, lifts } = plan;
-  const tint = new THREE.Color(building.glass);
+function towerGlass({ building, lifts }, shape, taper) {
+  const { wall } = building.skin;
   const high = lifts[0].high.toFixed(3);
+  const rgb = (hex) => `vec3(${new THREE.Color(hex).toArray().map((v) => v.toFixed(4)).join()})`;
+  const stone = Boolean(wall.base);
+  /** a: cam payı (pencere içi), solid: dolu yüzeyin rengi */
   const facade = (inside) => /* glsl */ `
     if (vFlat < 0.5 ${shape === 'pane' ? '|| true' : ''}) {
       vec2 px = max(fwidth(vWall), vec2(1e-4));
-      float cell = vSpan.x / max(1.0, floor(vSpan.x / 1.5 + 0.03));
+      float cell = vSpan.x / max(1.0, floor(vSpan.x / ${wall.cell.toFixed(2)} + 0.03));
       vec2 q = vec2(mod(vWall.x, cell), mod(vWall.y, ${high}));
       vec2 id = floor(vWall / vec2(cell, ${high}));
-      float bar = 1.0 - band(q.x, 0.05, cell - 0.05, px.x) * band(q.y, 0.06, ${high} - 0.06, px.y);
-      bar = mix(bar, 0.1, smoothstep(0.25, 0.7, max(px.x / cell, px.y / ${high})));
-      float slab = (1.0 - band(q.y, 0.55, ${high} + 1.0, px.y)) * (1.0 - smoothstep(0.3, 0.8, px.y / ${high}));
-      float near = 1.0 - smoothstep(0.1, 0.5, px.x / cell);
+      paneId = id;
+      crisp = 1.0 - smoothstep(0.1, 0.5, px.x / cell);
+      float far = smoothstep(0.25, 0.7, max(px.x / cell, px.y / ${high}));
+      float lit = step(0.9, speck(id + 2.7));
+      ${stone ? `
+      vec2 a = vec2(cell * ${wall.side.toFixed(3)}, ${high} * ${wall.low.toFixed(3)});
+      vec2 b = vec2(cell * ${(1 - wall.side).toFixed(3)}, ${high} * ${wall.high.toFixed(3)});
+      float column = band(q.x, a.x, b.x, px.x);
+      float row = band(q.y, a.y, b.y, px.y);
+      float open_ = mix(column * row, ${((1 - 2 * wall.side) * (wall.high - wall.low)).toFixed(3)}, far);
+      float strip = mix(column * (1.0 - row), ${((1 - 2 * wall.side) * (1 - wall.high + wall.low)).toFixed(3)}, far);
+      float bar = 1.0 - band(q.x, a.x + 0.07, b.x - 0.07, px.x) * band(q.y, a.y + 0.07, b.y - 0.07, px.y) * (1.0 - band(q.y, (a.y + b.y) * 0.5 - 0.04, (a.y + b.y) * 0.5 + 0.04, px.y));
+      vec3 solid = diffuseColor.rgb;
+      ${wall.joints ? 'vec2 jq = vec2(vWall.x + step(1.0, mod(vWall.y, 1.6) / 0.8) * 0.75, vWall.y); solid *= 1.0 - 0.22 * (1.0 - band(mod(jq.x, 1.5), 0.02, 1.48, px.x) * band(mod(jq.y, 0.8), 0.02, 0.78, px.y)) * crisp; solid *= 0.93 + 0.14 * speck(floor(jq / vec2(1.5, 0.8)));' : ''}
+      solid *= 0.9 + 0.1 * smoothstep(0.0, 9.0, vWall.y);
+      vec3 plate = ${rgb(wall.between)} * (0.8 + 0.35 * smoothstep(0.2, 0.0, abs(fract(q.y / 0.42) - 0.5)) * crisp);
+      vec3 pane = mix(vec3(0.045, 0.055, 0.07), vec3(0.42, 0.38, 0.3), 0.18 * step(0.62, speck(id)) + 0.5 * lit) ;
+      pane *= 0.55 + 0.45 * smoothstep(0.0, 0.35, b.y - q.y);
+      pane = mix(pane, ${rgb(wall.frame)}, bar * (1.0 - far));
+      ${inside
+    ? 'diffuseColor = mix(vec4(0.62, 0.6, 0.56, 1.0), mix(vec4(0.3, 0.34, 0.38, 0.12), vec4(0.2, 0.2, 0.2, 1.0), bar), column * row);'
+    : 'diffuseColor.rgb = mix(mix(solid, plate, strip), pane, open_); gloss = open_ * (1.0 - bar * (1.0 - far));'}` : `
+      float bar = 1.0 - band(q.x, 0.045, cell - 0.045, px.x) * band(q.y, 0.05, ${high} - 0.05, px.y);
+      bar = mix(bar, 0.08, far);
+      float full = mix(1.0 - band(q.y, ${high} * ${wall.band[0].toFixed(3)}, ${high} + 1.0, px.y), ${wall.band[0].toFixed(3)}, far);
+      ${wall.facets ? 'float tilt = abs(fract(vWall.x / vSpan.x * 2.0) - 0.5) * 2.0 - fract(vWall.y / vSpan.y); diffuseColor.rgb *= tilt > 0.0 ? 1.18 : 0.72; paneId += step(0.0, tilt) * 9.0;' : ''}
       ${inside
     ? 'diffuseColor = mix(vec4(diffuseColor.rgb * 0.7, 0.1), vec4(0.2, 0.22, 0.24, 1.0), bar);'
-    : `vec3 pane = diffuseColor.rgb * (0.5 + (speck(id) - 0.5) * 0.14 * near) * (1.0 - slab * 0.35);
-      diffuseColor.rgb = mix(pane, vec3(0.62, 0.65, 0.68), bar * 0.75);
-      gloss = 1.0 - bar;`}
+    : `vec3 pane = diffuseColor.rgb * (0.62 + (speck(id) - 0.5) * ${(wall.vary * 2).toFixed(2)} * crisp);
+      pane = mix(pane, vec3(0.75, 0.62, 0.42), lit * 0.18 * crisp);
+      pane *= 0.72 + 0.28 * smoothstep(0.0, 0.5, ${high} - q.y); /* üst döşemenin gölgesi */
+      pane = mix(pane, ${rgb(wall.band[1])} * 0.8, full * 0.8);
+      diffuseColor.rgb = mix(pane, ${rgb(wall.frame)} * 0.85, bar * 0.85);
+      gloss = (1.0 - bar) * (1.0 - full * 0.65);`}`}
     }`;
-  const front = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.5, metalness: 0.4 });
-  const back = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.3, side: THREE.BackSide, transparent: true, depthWrite: false });
-  const list = [sizedGlass(front, shape, facade(false), `glass-${high}`)];
-  if (shape === 'pane' || shape === 'tube') list.push(sizedGlass(back, shape, facade(true), `glass-in-${high}`));
+  let front;
+  let tile = [1, 1];
+  if (stone) {
+    front = getMaterial(wall.base).clone();
+    front.color.multiply(new THREE.Color(wall.tint));
+    tile = getTileMeters(wall.base);
+  } else front = new THREE.MeshStandardMaterial({ color: building.glass, roughness: 0.5, metalness: 0.3 });
+  const back = new THREE.MeshStandardMaterial({ color: building.glass, roughness: 0.3, side: THREE.BackSide, transparent: true, depthWrite: false });
+  const key = `tower${building.id}`;
+  const list = [sized(front, tile, shape, { key, facade: facade(false), taper, shine: stone ? [0.12, 0.3] : [0.08, wall.metal], ripple: stone ? 0.03 : 0.022, pale: wall.base === 'brick_wall' })];
+  if (taper) list.push(sized(back, [1, 1], shape, { key: `${key}-in`, facade: facade(true), taper }));
   return list;
 }
 
@@ -882,5 +929,3 @@ function signBoard(text) {
   }
   return group;
 }
-
-const sizedGlass = (material, shape, facade, key) => sized(material, [1, 1], shape, { key, facade });

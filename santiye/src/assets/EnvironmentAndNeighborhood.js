@@ -1927,3 +1927,6 @@ export function createNeighborhood({ fence = true, supplies = true, ground = tru
   });
   return layFlat(group, ...flats, ...Object.values(parts));
 }
+
+/** Şehir binalarının parçaları da aynı yapı taşlarından kurulur (izmir/Blocks.js). */
+export const HOUSE_KIT = Object.freeze({ SLOT, box, cylinder, wallMatrix, tunnel, railing, solid, palette, solarHeater, satelliteDish, airConditioner });

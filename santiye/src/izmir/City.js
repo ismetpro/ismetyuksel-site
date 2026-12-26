@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { getMaterial, getTileMeters } from '../assets/ProceduralTextures.js';
 import { enrichGround } from '../game/Visuals.js';
 import { NONE, nearbyHouses, nearbyTrees } from './Nearby.js';
+import { Blocks } from './Blocks.js';
 import { Bricks, calm, sized } from './Bricks.js';
 import { ALPHABET, AREAS, BUILDINGS, NAMES, PARCEL, ROADS, TREES } from './MapData.js';
 
@@ -51,14 +52,15 @@ const FACADE = /* glsl */ `
   if (vFlat < 0.5) {
     vec2 px = max(fwidth(vWall), vec2(1e-4));
     float cellW = style == 4.0 ? 1.6 : style == 3.0 ? 4.5 : 3.1;
-    float floorH = style == 4.0 ? 3.8 : style == 3.0 ? floor(vSpan.y * 20.0 + 0.5) / 20.0 : 3.05;
+    float floorH = style == 4.0 ? 3.8 : style == 3.0 ? floor(vSpan.y * 20.0 + 0.5) / 20.0 : (vSpan.y - 0.3) / max(1.0, floor((vSpan.y - 0.3) / 3.05 + 0.5));
     float n = max(1.0, floor(vSpan.x / cellW + 0.03));
     float w = vSpan.x / n;
     float floors = max(1.0, floor((vSpan.y - 0.3) / floorH + 0.03));
     vec2 cell = vec2(floor(vWall.x / w), floor(vWall.y / floorH));
     vec2 q = vec2(vWall.x - cell.x * w, vWall.y - cell.y * floorH);
     float side = style == 4.0 ? 0.07 : style == 3.0 ? 0.3 : w * 0.25;
-    vec2 v = style == 4.0 ? vec2(0.55, 3.75) : style == 3.0 ? vec2(floorH * 0.52, floorH * 0.74) : vec2(0.95, 2.35);
+    float storey = floorH / 3.05;
+    vec2 v = style == 4.0 ? vec2(0.55, 3.75) : style == 3.0 ? vec2(floorH * 0.52, floorH * 0.74) : vec2(0.95, 2.37) * storey;
     if (style != 3.0 && style != 4.0 && style != 0.0 && cell.y < 0.5) { side = 0.25; v = vec2(0.3, 2.6); } /* dükkân */
     float there = step(cell.y, floors - 0.5);
     float open_ = band(q.x, side, w - side, px.x) * band(q.y, v.x, v.y, px.y);
@@ -82,6 +84,8 @@ const FACADE = /* glsl */ `
     if (home > 0.5) diffuseColor.rgb *= 1.0 - 0.45 * band(q.y, v.x - 0.2, v.x - 0.09, px.y) * band(q.x, side - 0.1, w - side + 0.1, px.x) * there * (1.0 - fade);
     /* balkon ve kat çizgisi */
     if (style == 1.0 || style == 2.0 || style == 5.0) diffuseColor.rgb *= 1.0 - 0.22 * band(q.y, -0.1, 0.22, px.y) * (1.0 - smoothstep(0.3, 0.8, px.y / floorH * 2.0));
+    /* fabrikada oluklu sac */
+    if (style == 3.0) diffuseColor.rgb *= mix(1.0, 0.8 + 0.3 * smoothstep(0.1, 0.4, abs(fract(vWall.x / 0.3) - 0.5)), (1.0 - smoothstep(0.05, 0.15, px.x)) * (1.0 - glass));
     diffuseColor.rgb *= 0.82 + 0.18 * smoothstep(0.0, 2.5, vWall.y);
     gloss = glass * (1.0 - bars * 0.8) * (1.0 - cloth * 0.5);
   } else {
@@ -306,11 +310,13 @@ export function createCity({ matrix, rich, hole = 0, near = 0, yard = null }) {
   const roofs = new THREE.InstancedMesh(gable(), getMaterial('roof_tiles').clone(), Math.max(1, houses.length));
   const [turn, size, up, color] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0), new THREE.Color()];
   const plain = [];
+  const walls = [];
   list.forEach((b, i) => {
     const paint = PAINT[b.style];
     const brick = bare(b, i);
     turn.makeRotationAxis(up, b.turn).setPosition(b.x, b.h / 2, b.z);
     const index = kinds[Number(brick)].add(turn, size.set(b.w, b.h, b.d), brick ? 0xffffff : paint[(i * 7) % paint.length]);
+    walls.push({ set: kinds[Number(brick)], index, matrix: turn.clone(), size: size.clone() });
     if (b.style !== 0) return;
     const wide = b.w >= b.d;
     const [span, long] = wide ? [b.d + 0.7, b.w + 0.7] : [b.w + 0.7, b.d + 0.7];
@@ -324,11 +330,21 @@ export function createCity({ matrix, rich, hole = 0, near = 0, yard = null }) {
   roofs.castShadow = rich;
   roofs.receiveShadow = true;
   map.add(roofs);
-  const nearHouses = nearbyHouses(map, houses, rich ? 12 : 3, (k, hidden) => {
+  const nearHouses = nearbyHouses(map, houses, rich ? 20 : 4, (k, hidden) => {
     const { index, wall, roof, size: s } = plain[k];
     kinds[0].set(index, wall, hidden ? new THREE.Vector3() : s);
     roofs.setMatrixAt(k, hidden ? NONE : roof);
     roofs.instanceMatrix.needsUpdate = true;
+  });
+
+  const blocks = new Blocks(map, {
+    list, rich, centre: new THREE.Vector3(PARCEL.x, 0, PARCEL.z),
+    colorOf: (b, i) => PAINT[b.style][(i * 7) % PAINT[b.style].length],
+    brickOf: bare,
+    hide: (i, hidden) => {
+      const { set, index, matrix: own, size: s } = walls[i];
+      set.set(index, own, hidden ? new THREE.Vector3() : s);
+    },
   });
 
   /* ağaçlar */
@@ -371,6 +387,7 @@ export function createCity({ matrix, rich, hole = 0, near = 0, yard = null }) {
   city.userData.update = (at, dt) => {
     eye.copy(at).applyMatrix4(back);
     nearHouses.update(eye, dt);
+    blocks.update(eye, dt);
     nearTrees.update(eye, dt);
   };
   return city;

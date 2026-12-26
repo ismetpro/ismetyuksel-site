@@ -56,6 +56,7 @@ export class Nearby {
     for (const i of this.shown) if (!now.has(i)) this.hide(i, false);
     for (const i of now) if (!this.shown.has(i)) this.hide(i, true);
     this.shown = now;
+    if (this.fill) return void this.fill(now);
     const lists = this.models.map(() => []);
     for (const i of now) lists[i % lists.length].push(this.matrixOf(this.items[i], this.models[i % lists.length]));
     this.models.forEach((model, k) => model.fill(lists[k]));
