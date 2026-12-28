@@ -4,7 +4,7 @@
 import { S, desen, sapma, BOMBALAR } from './silahlar.js';
 import { gozY } from './hareket.js';
 import { poz, kafa } from './poz.js';
-import { bombaAdim, atisHizi } from './mac.js';
+import { bombaAdim, atisHizi, durus } from './mac.js';
 
 const rast = (a, b) => a + Math.random() * (b - a), sec = a => a[Math.floor(Math.random() * a.length)], uz = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), aci = a => { a %= 6.283185; return a > Math.PI ? a - 6.283185 : a < -Math.PI ? a + 6.283185 : a; };
 const gaus = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 1.4;
@@ -24,7 +24,7 @@ export class Taktik {
     const u = this.uye.sort(() => Math.random() - .5);
     if (this.takim === 0) {
       this.site = this.agirlik ? (Math.random() < this.agirlik ? 0 : 1) : Math.random() < .5 ? 0 : 1; this.tarz = sec(['hizli', 'yavas', 'bolun', 'yavas', 'bolun']);
-      const yan = Math.sign(m.sit[this.site].x) || 1; u.forEach((o, i) => { o.beyin.gorev = 'saldir'; o.beyin.serit = this.tarz === 'bolun' ? (i === 0 ? 0 : i === 1 ? yan * 14 : yan * 28) : this.tarz === 'hizli' ? yan * 26 : (i === 2 ? rast(-6, 6) : yan * rast(14, 30)); });
+      const s = m.sit[this.site], yan = Math.sign(eksen(m).yan(s.x, s.z)) || 1; u.forEach((o, i) => { o.beyin.gorev = 'saldir'; o.beyin.serit = this.tarz === 'bolun' ? (i === 0 ? 0 : i === 1 ? yan * 14 : yan * 28) : this.tarz === 'hizli' ? yan * 26 : (i === 2 ? rast(-6, 6) : yan * rast(14, 30)); });
       this.basla = this.tarz === 'hizli' ? 0 : rast(7, 20);
     } else { const d = sec([[0, 1, 1], [0, 0, 1], [0, 1, 2]]); u.forEach((o, i) => { o.beyin.gorev = 'savun'; o.beyin.post = d[i] === 2 ? Math.random() < .5 ? 0 : 1 : d[i]; }); }
   }
@@ -42,7 +42,7 @@ export class Taktik {
       const kal = m.bitis - m.t; if (m.faz === 'bomba') { for (const o of bot) o.beyin.gorev = 'koru'; return; }
       if (m.t > m.turT + this.basla || kal < 45 || sag.length < 3) this.hazir = 1;
       // bölge çok kalabalıksa öbürüne dön
-      if (bot[0].beyin.b.sv >= 6 && m.t > this.degis && kal > 45) { let n = 0; for (const g of this.goruldu.values()) if (m.t - g.t < 5 && uz(g, m.sit[this.site]) < 16 && m.o.some(o => o.takim === 1 && o.sag)) n++; if (n >= 2 && sag.length <= 2) { this.site = 1 - this.site; this.degis = m.t + 25; for (const o of bot) { o.beyin.serit = Math.sign(m.sit[this.site].x) * 20; o.beyin.yol = null; } } }
+      if (bot[0].beyin.b.sv >= 6 && m.t > this.degis && kal > 45) { let n = 0; for (const g of this.goruldu.values()) if (m.t - g.t < 5 && uz(g, m.sit[this.site]) < 16 && m.o.some(o => o.takim === 1 && o.sag)) n++; if (n >= 2 && sag.length <= 2) { this.site = 1 - this.site; this.degis = m.t + 25; for (const o of bot) { o.beyin.serit = Math.sign(eksen(m).yan(m.sit[this.site].x, m.sit[this.site].z)) * 20; o.beyin.yol = null; } } }
       const c = sag.find(o => o.c4); if (!c && m.c4.d === 'yerde') { bot.sort((a, b) => uz(a.g, m.c4) - uz(b.g, m.c4)); bot.forEach((o, i) => { o.beyin.gorev = i ? 'saldir' : 'c4al'; }); } else for (const o of bot) o.beyin.gorev = 'saldir';
     }
   }
@@ -50,26 +50,31 @@ export class Taktik {
 
 /** bölgeyi gören, sırtı duvara yakın bekleme noktaları ve bakılacak yön */
 function tutmaNoktalari(m, s) {
-  const A = m.ag, r = [], sal = m.dog[0][2], n0 = A.yakin(...sal), yollar = [0, -26, 26].map(x => A.yol(n0, s.n, serit(A, x))).filter(Boolean);
+  const A = m.ag, r = [], sal = m.dog[0][2], n0 = A.yakin(...sal), yollar = [0, -26, 26].map(x => A.yol(n0, s.n, serit(m, x))).filter(Boolean);
   for (let i = 0; i < A.n; i += 1) { if (A.bolge[i] !== A.ana || Math.random() < .5) continue; const d = Math.hypot(A.x[i] - s.x, A.z[i] - s.z); if (d < 4 || d > 17 || Math.abs(A.y[i] - s.y) > 4 || A.bosluk[i] > 6 || A.bosluk[i] < 2) continue; if (!m.kati.acik(A.x[i], A.y[i] + 1.5, A.z[i], s.x, s.y + 1, s.z)) continue; r.push(i); }
   r.sort(() => Math.random() - .5); const c = [];
   for (const i of r) { if (c.length >= 14) break; if (c.some(q => Math.hypot(A.x[q.n] - A.x[i], A.z[q.n] - A.z[i]) < 2.5)) continue; const bak = []; for (const y of yollar) for (let k = 0; k < y.length; k += 3) { const j = y[k]; if (m.kati.acik(A.x[i], A.y[i] + 1.55, A.z[i], A.x[j], A.y[j] + 1.4, A.z[j])) { if (Math.hypot(A.x[i] - A.x[j], A.z[i] - A.z[j]) > 5) bak.push([A.x[j], A.y[j] + 1.5, A.z[j]]); break; } } if (bak.length) c.push({ n: i, bak }); }
   if (!c.length) c.push({ n: s.n, bak: [[sal[0], s.y + 1.5, sal[2]]] }); return c;
 }
-function serit(A, x) { const e = new Float32Array(A.n), g = rast(.006, .016); for (let i = 0; i < A.n; i++) if (Math.abs(A.z[i]) < 24) e[i] = Math.abs(A.x[i] - x) * g; return e; }
+/** saha ekseni: iki doğma noktası arası; yan(x, z) eksene uzaklık (40 m'lik sahaya oranlı), boy(x, z) ortadan uzaklık -1..1 */
+function eksen(m) {
+  if (m.eks) return m.eks; const a = m.dog[0][2], b = m.dog[1][2], L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ux = (b[0] - a[0]) / L, uz_ = (b[2] - a[2]) / L, cx = (a[0] + b[0]) / 2, cz = (a[2] + b[2]) / 2, A = m.ag; let en = 1; for (let i = 0; i < A.n; i++) if (A.bolge[i] === A.ana) en = Math.max(en, Math.abs((A.x[i] - cx) * -uz_ + (A.z[i] - cz) * ux));
+  const k = 40 / en; return m.eks = { ux, uz: uz_, yan: (x, z) => ((x - cx) * -uz_ + (z - cz) * ux) * k, boy: (x, z) => ((x - cx) * ux + (z - cz) * uz_) / (L / 2) };
+}
+function serit(m, x) { const A = m.ag, E = eksen(m), e = new Float32Array(A.n), g = rast(.006, .016); for (let i = 0; i < A.n; i++) if (Math.abs(E.boy(A.x[i], A.z[i])) < .66) e[i] = Math.abs(E.yan(A.x[i], A.z[i]) - x) * g; return e; }
 
 // ================================================================ tek bot
 export class Beyin {
   constructor(mac, o) { this.m = mac; this.o = o; this.b = beceri(mac.ayar.seviye); this.post = 0; this.sifirla(); }
-  sifirla() { this.d = null; this.gor = new Map(); this.yol = null; this.yi = 0; this.sonG = null; this.hx = this.hy = 0; this.bakT = 0; this.nokta = null; this.is = 0; this.takil = 0; this.kac = 0; this.atT = 0; this.sira = 0; this.don_ = 0; this.poz_ = null; this.sis_ = 0; this.vy = this.vp = 0; this.bek = 0; this.dusT = rast(0, .1); this.yanY = 0; this.kis = rast(.8, 1.2); this.denendi = {}; this.atis = null; this.koruN = this.uzN = this.durT = null; this.asama = -1; this.sonP = undefined; this.vardi = false; this.bakSes = null; this.yanla = 0; if (this.o) this.o.girdi = {}; }
+  sifirla() { this.d = null; this.gor = new Map(); this.yol = null; this.yi = 0; this.sonG = null; this.hx = this.hy = 0; this.bakT = 0; this.nokta = null; this.is = 0; this.takil = 0; this.kac = 0; this.atT = 0; this.sira = 0; this.don_ = 0; this.poz_ = null; this.sis_ = 0; this.vy = this.vp = 0; this.bek = 0; this.dusT = rast(0, .1); this.yanY = 0; this.kis = rast(.8, 1.2); this.denendi = {}; this.atis = null; this.koruN = this.uzN = this.durT = null; this.bosa = 0; this.yakT = this.acikT = this.pzT = 0; this.canH = null; this.asama = -1; this.sonP = undefined; this.vardi = false; this.bakSes = null; this.yanla = 0; if (this.o) this.o.girdi = {}; }
 
   // ---- alışveriş
   satinal() {
     const { m, o, b } = this, al = id => m.satinal(o, id), ort = m.o.filter(q => q.takim === o.takim).reduce((a, q) => a + q.para, 0) / 3, ilk = m.skor[0] + m.skor[1] === 0 || (m.yari && m.skor[0] + m.skor[1] === m.ayar.hedef - 1), son = Math.max(...m.skor) === m.ayar.hedef - 1 || m.skor[0] + m.skor[1] === m.ayar.hedef - 2;
     const taban = () => { if (b.bomba) for (const k of b.sv >= 7 ? ['sm', 'fl', 'he', 'mo'] : ['fl', 'he', 'sm']) if (o.para > 300 && Math.random() < b.bomba) al(k); if (o.takim === 1 && b.taktik && o.para >= 400) al('kit'); };
     if (o.s[1]) { al('kask'); al('yelek'); taban(); return; }
-    if (ilk) { if (Math.random() < .55) al('yelek'); else { al(sec(['PST_P226', 'PST_Beretta92FS', 'PST_FiveSeven', 'PST_M1911A1'])); if (o.para >= 200) al('fl'); } return; }
-    if (b.taktik && ort < 2300 && o.para < 3400 && !son) { if (o.para > 1500 && Math.random() < .4) al('PST_DesertEagle'); return; }          // biriktir
+    if (ilk) { if (Math.random() < .55) al('yelek'); else { al('PST_HeavyRevolver'); if (o.para >= 200) al('fl'); } return; }
+    if (b.taktik && ort < 2300 && o.para < 3400 && !son) { if (o.para > 1500 && Math.random() < .4) al('PST_HeavyRevolver'); return; }          // biriktir
     const p = o.para, kat = Object.values(S).filter(w => w.fiyat && w.tur !== 'tabanca' && !w.roket && w.fiyat <= p - (p > 2600 ? 650 : 0)), t = tur => kat.filter(w => w.tur === tur); let ad;
     const r = Math.random(); if (p >= 5600 && r < .24) ad = t('nisanci').filter(w => w.zoom && w.fiyat > 1600); else if (p >= 6500 && r < .32) ad = t('agir'); else if (p >= 2900 || (p >= 2500 && r < .7)) { ad = t('tufek').filter(w => w.fiyat >= (p > 3500 ? 2400 : 1700)); } else if (r < .8) ad = t('hafif'); else ad = [...t('pompa'), ...t('nisanci')];
     if (ad?.length) { const s = [...ad].sort((a, c) => c.fiyat - a.fiyat); al((b.sv >= 7 ? sec(s.slice(0, 5)) : sec(s)).id); } al('kask'); al('yelek'); taban();
@@ -108,8 +113,8 @@ export class Beyin {
   // ---- çatışma
   savas(dt, i) {
     const { m, o, b, d } = this, g = o.g, t = m.t, id = o.s[o.slot].id, w = S[id], u = uz(g, d.g), gy = g.y + gozY(g);
-    if (!this.pzT || t > this.pzT) { this.pzT = t + .05; const k = kafa(d.g, poz({ pitch: 0, egik: d.g.egik, silah: {} })); this.hk = [k[0] - d.g.x, k[1] - d.g.y, k[2] - d.g.z]; }
-    const kk = this.gor.get(d.id)?.ky, kf = (this.kafaya || kk === 1) && w.tur !== 'nisanci' || u < 3, hx = d.g.x + this.hk[0] * (kf ? 1 : .5), hz = d.g.z + this.hk[2] * (kf ? 1 : .5), hy = d.g.y + (kf ? this.hk[1] : 1.22 - .3 * d.g.egik);
+    if (!this.pzT || t > this.pzT) { this.pzT = t + .05; const k = kafa(d.g, poz({ ...durus(d, d.g), pitch: 0 })); this.hk = [k[0] - d.g.x, k[1] - d.g.y, k[2] - d.g.z]; this.nisanSec(d, u, gy); }
+    const ns = this.nis, kf = ns.kf, hx = d.g.x + ns.x, hz = d.g.z + ns.z, hy = d.g.y + ns.y;
     const on = b.f * .05, dx = hx + (d.g.vx - g.vx * .4) * on - g.x, dy = hy - gy, dz = hz + (d.g.vz - g.vz * .4) * on - g.z, L = Math.hypot(dx, dz);
     // hata zamanla küçülür, sonra küçük bir titreme kalır
     const k = Math.exp(-dt / b.otur); this.hx = this.hx * k + gaus() * b.hata * .55 * Math.sqrt(1 - k * k); this.hy = this.hy * k + gaus() * b.hata * .4 * Math.sqrt(1 - k * k); const hiz = Math.hypot(d.g.vx, d.g.vz) / Math.max(u, 4) * (1 - b.f) * .5;
@@ -118,7 +123,9 @@ export class Beyin {
     const yakin = w.yakin || w.tur === 'pompa', el = o.dol > t, v = Math.hypot(g.vx, g.vz), dur = b.dur && !yakin && u > 4; let ist = 0, yan = 0;
     if (o.slot === 3 || w.yakin) { ist = 1; } else if (this.kac > t || (el && b.geri)) { const n = this.siper(d); if (n) { this.git(n, i, dt, true); return; } yan = this.yanY; ist = -.6; }
     else { if (yakin && u > 6) ist = 1; const p = t * 1.35 * this.kis + o.id, sal = b.kay && (t - o.sonAtis < .06 || o.hazir > t || this.bek > t) ? Math.sign(Math.sin(p * 2.4)) : 0; if (sal) yan = sal * this.yanY; else if (!dur) yan = Math.sin(p * 2) > 0 ? .8 : -.8; }
-    const ates = this.nisanli(yaw, pit, u, kf); if (dur && (ates || !b.kay) && ist === 0) { yan = 0; if (v > .9) { const c = Math.cos(g.yaw), s = Math.sin(g.yaw); i.ileri = Math.sign(Math.round((-s * -g.vx - c * -g.vz) * 2)); i.yan = Math.sign(Math.round((c * -g.vx - s * -g.vz) * 2)); } } if (!(dur && v > .9 && ist === 0 && yan === 0)) { i.ileri = ist; i.yan = yan; }
+    // atışlar boşa gidiyorsa ya da açık nokta yoksa yer değiştir
+    if (this.canH !== d.id || d.hp < this.canD) { this.bosa = 0; this.canH = d.id; } this.canD = d.hp; if (this.bosa > 13 || (ns.yok && t - (this.acikT || 0) > .5)) { this.bosa = 0; this.acikT = t; this.yakT = t + rast(.9, 1.6); } if (!ns.yok) this.acikT = t; if (this.yakT > t && !el && o.slot !== 3) { this.git(m.ag.yakin(d.g.x, d.g.y, d.g.z), i, dt, true); if (ns.yok) return; ist = i.ileri; yan = i.yan; }
+    const ates = !ns.yok && this.nisanli(yaw, pit, u, kf); if (dur && (ates || !b.kay) && ist === 0) { yan = 0; if (v > .9) { const c = Math.cos(g.yaw), s = Math.sin(g.yaw); i.ileri = Math.sign(Math.round((-s * -g.vx - c * -g.vz) * 2)); i.yan = Math.sign(Math.round((c * -g.vx - s * -g.vz) * 2)); } } if (!(dur && v > .9 && ist === 0 && yan === 0)) { i.ileri = ist; i.yan = yan; }
     if (yan && this.bosMu(yan) === false) { this.yanY *= -1; i.yan = 0; } if (b.sv >= 5 && u > 14 && o.atis > 3 && w.oto) i.egil = true;
     // tetik
     if (el || t < o.hazir || o.is || !ates) return; if (w.yakin) { if (u < 1.8) this.tetik(w); return; } if (dur && v > w.hiz * .0254 * .36 && u > 7) return; if (this.bek > t) return;
@@ -128,7 +135,12 @@ export class Beyin {
   tetik(w) {
     const { m, o } = this, g = o.g, a = sapma(w, { ...g, vx: g.vx, vz: g.vz }, o.atis, o.zoom), [ty, tp] = desen(w.id)[Math.min(desen(w.id).length - 1, Math.floor(o.atis))], y = [], yw = g.yaw - ty * .01745, pt = g.pitch + tp * .01745;
     const s = Math.random() * 6.283, r = a * Math.sqrt(Math.random()); for (let k = 0; k < w.sacma; k++) { const q = w.sacma > 1 ? Math.random() * 6.283 : s, e = w.sacma > 1 ? a * Math.sqrt(Math.random()) : r, A = yw + Math.cos(q) * e, P = pt + Math.sin(q) * e, c = Math.cos(P); y.push([-Math.sin(A) * c, Math.sin(P), -Math.cos(A) * c]); }
-    if (m.ates(o, y, m.t)) o.atis += 1;
+    if (m.ates(o, y, m.t)) { o.atis += 1; this.bosa = (this.bosa || 0) + 1; }
+  }
+  /** rakibin gerçekten vurulabilen noktasını seç: önce istenen yer, sonra açıkta kalan */
+  nisanSec(d, u, gy) {
+    const { m, o } = this, g = o.g, e = d.g.egik, w = S[o.s[o.slot].id], h = this.hk, kf = this.kafaya && w.tur !== 'nisanci' || u < 3, L = u || 1, sx = (d.g.z - g.z) / L * .15, sz = -(d.g.x - g.x) / L * .15; const K = { x: h[0], y: h[1], z: h[2], kf: true }, G = { x: h[0] * .5, y: 1.22 - .3 * e, z: h[2] * .5 }, B = { x: 0, y: .95 - .25 * e, z: 0 }, A = [...(kf ? [K, G] : [G, K]), B, { ...G, x: G.x + sx, z: G.z + sz }, { ...G, x: G.x - sx, z: G.z - sz }];
+    for (const a of A) if (m.kati.acik(g.x, gy, g.z, d.g.x + a.x, d.g.y + a.y, d.g.z + a.z)) return this.nis = a; this.nis = { ...G, yok: true };
   }
   /** yaylı dönüş */
   cevir(yaw, pit, dt, hiz = .5) {
@@ -195,8 +207,8 @@ export class Beyin {
     if (this.yanla > t) { const s = this.yanS; [dx, dz] = [dx * .3 - dz * s, dz * .3 + dx * s]; }
     this.yon = [dx, dz]; this.yonVer(i); i.yuru = !kos; return false;
   }
-  maliyet() { const { m, o } = this, A = m.ag, e = serit(A, this.serit ?? o.g.x); const yn = m.yangin; for (const f of yn) for (let i = 0; i < A.n; i++) if (Math.hypot(A.x[i] - f.x, A.z[i] - f.z) < f.r + .4) e[i] += 6; if (this.b.taktik) for (const g of m.taktik[o.takim].goruldu.values()) if (m.t - g.t < 8 && this.gorev === 'saldir' && !m.taktik[0].hazir) for (let i = 0; i < A.n; i++) if (Math.hypot(A.x[i] - g.x, A.z[i] - g.z) < 9) e[i] += .4; return e; }
-  rastgele(p, a, b, yan) { const A = this.m.ag; for (let k = 0; k < 60; k++) { const n = Math.floor(Math.random() * A.n), d = Math.hypot(A.x[n] - p.x, A.z[n] - p.z); if (A.bolge[n] === A.ana && d > a && d < b && (yan === undefined || A.z[n] > p.z + 4)) return n; } return A.yakin(p.x, p.y || 0, p.z); }
+  maliyet() { const { m, o } = this, A = m.ag, e = serit(m, this.serit ?? eksen(m).yan(o.g.x, o.g.z)); const yn = m.yangin; for (const f of yn) for (let i = 0; i < A.n; i++) if (Math.hypot(A.x[i] - f.x, A.z[i] - f.z) < f.r + .4) e[i] += 6; if (this.b.taktik) for (const g of m.taktik[o.takim].goruldu.values()) if (m.t - g.t < 8 && this.gorev === 'saldir' && !m.taktik[0].hazir) for (let i = 0; i < A.n; i++) if (Math.hypot(A.x[i] - g.x, A.z[i] - g.z) < 9) e[i] += .4; return e; }
+  rastgele(p, a, b, yan) { const A = this.m.ag; for (let k = 0; k < 60; k++) { const n = Math.floor(Math.random() * A.n), d = Math.hypot(A.x[n] - p.x, A.z[n] - p.z); if (A.bolge[n] === A.ana && d > a && d < b && (yan === undefined || (A.x[n] - p.x) * eksen(this.m).ux + (A.z[n] - p.z) * eksen(this.m).uz < -4)) return n; } return A.yakin(p.x, p.y || 0, p.z); }
   uzaklas(c) { if (this.uzN == null) { const A = this.m.ag; let e = 0; for (let k = 0; k < 40; k++) { const n = this.rastgele(c, 26, 60); const d = Math.hypot(A.x[n] - c.x, A.z[n] - c.z) - Math.hypot(A.x[n] - this.o.g.x, A.z[n] - this.o.g.z) * .8; if (this.uzN == null || d > e) { e = d; this.uzN = n; } } } return this.uzN; }
 
   // ---- el bombaları
@@ -210,7 +222,7 @@ export class Beyin {
   }
   dene(tur, x, y, z) { const { m, o } = this; if (!o.bomba[tur] || o.is) return false; this.atT = m.t + rast(1, 2.5); const c = this.coz(tur, x, y, z); if (!c) return false; this.atis = { ...c, tur, t: m.t }; m.sec(o, 4, tur); return true; }
   bombaDusun(s) { const d = uz(this.o.g, s); this.atT = this.m.t + 1.2; if (d < 7 || d > 26 || Math.random() > this.b.bomba * .7) return false; for (const k of ['he', 'mo', 'fl']) if (this.dene(k, s.x, s.y + .3, s.z)) return true; return false; }
-  bombaSite(s) { const { m, o } = this, d = uz(o.g, s); if (m.t < this.atT || d < 9 || d > 25 || o.dol > m.t) return false; this.atT = m.t + 1.3; for (const k of ['sm', 'fl', 'he', 'mo']) { if (!o.bomba[k] || this.denendi[k] > 2) continue; this.denendi[k] = (this.denendi[k] || 0) + 1; if (Math.random() > this.b.bomba) continue; const e = m.taktik[o.takim === 0 ? 0 : 1], a = k === 'sm' ? 5 : 3; if (this.dene(k, s.x + rast(-a, a), s.y + .3, s.z + (k === 'sm' && o.takim === 0 ? -rast(4, 7) : rast(-a, a)))) return true; } return false; }
+  bombaSite(s) { const { m, o } = this, d = uz(o.g, s); if (m.t < this.atT || d < 9 || d > 25 || o.dol > m.t) return false; this.atT = m.t + 1.3; for (const k of ['sm', 'fl', 'he', 'mo']) { if (!o.bomba[k] || this.denendi[k] > 2) continue; this.denendi[k] = (this.denendi[k] || 0) + 1; if (Math.random() > this.b.bomba) continue; const e = m.taktik[o.takim === 0 ? 0 : 1], a = k === 'sm' ? 5 : 3; const E = eksen(m), il = k === 'sm' && o.takim === 0 ? rast(4, 7) : rast(-a, a), yn = rast(-a, a); if (this.dene(k, s.x + E.ux * il - E.uz * yn, s.y + .3, s.z + E.uz * il + E.ux * yn)) return true; } return false; }
   bombaBas(p) { const { m } = this; if (m.t < this.atT || this.denendi.bas) return false; this.denendi.bas = 1; if (Math.random() > this.b.bomba * .5) return false; const h = sec(p.bak); for (const k of ['mo', 'he']) if (this.dene(k, h[0], h[1] - 1.4, h[2])) return true; return false; }
   bombaAt(dt) { const { m, o } = this, a = this.atis, g = o.g; o.girdi.ileri = o.girdi.yan = 0; this.cevir(a.yaw, a.pt, dt, 1); if (o.slot !== 4 || m.t - a.t > 2.6) { this.atis = null; if (o.slot === 4) m.sec(o, o.s[1] ? 1 : 2); return; } if (m.t > o.hazir + .15 && Math.abs(aci(a.yaw - g.yaw)) < .035 && Math.abs(a.pt - g.pitch) < .035 && Math.hypot(g.vx, g.vz) < .6) { m.at(o, a.yaw, a.pt, a.gu); this.atis = null; } }
 }

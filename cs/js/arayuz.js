@@ -2,7 +2,7 @@
 // Oyun içi göstergeler: can, mermi, para, radar, satın alma, skor tablosu, bildirimler.
 
 import { S, SIRA, TURLER, BOMBALAR, ESYA, TAKIM, HARITALAR, BOTSEVIYE, sapma, slotu } from './silahlar.js';
-import { DOKUN } from './dokunma.js?v=5';
+import { DOKUN } from './dokunma.js?v=6';
 
 const $ = i => document.getElementById(i), el = (t, c, m) => { const e = document.createElement(t); if (c) e.className = c; if (m !== undefined) e.textContent = m; return e; };
 const LISTE = SIRA.filter(k => k !== 'bicak');
@@ -39,7 +39,7 @@ export class Hud {
     if (this.mesajT && t > this.mesajT) { this.mesajT = 0; $('h-mesaj').hidden = true; } this.nisanCiz(o, t, canli, w); if (t > (this.radT || 0)) { this.radT = t + .04; this.radarCiz(o, t, canli); }
   }
   nisanCiz(o, t, canli, w) {
-    const c = this.nis, W = 260; c.clearRect(0, 0, W, W); const d = canli && o.zoom && w?.tur === 'nisanci'; $('h-durbun').hidden = !d; if (d) { const v = Math.hypot(o.g.vx, o.g.vz); $('h-durbun').style.setProperty('--b', Math.min(6, v * 1.3) + 'px'); return; } if (!canli || (w?.tur === 'nisanci' && w.zoom)) { this.isaretCiz(c, t, W); return; }
+    const c = this.nis, W = 260; c.clearRect(0, 0, W, W); const d = canli && o.zoom && w?.tur === 'nisanci' && !w.demir; $('h-durbun').hidden = !d; if (d) { const v = Math.hypot(o.g.vx, o.g.vz); $('h-durbun').style.setProperty('--b', Math.min(6, v * 1.3) + 'px'); return; } if (!canli || (w?.tur === 'nisanci' && w.zoom && !w.demir)) { this.isaretCiz(c, t, W); return; }
     let b = 5; if (w && !w.yakin) { const a = sapma(w, o.g, o.atis, o.zoom) + (o.atis > 1 ? .004 * Math.min(6, o.atis) : 0); b = Math.min(95, this.a.dinamik ? a / (o.v.kam.fov / 57.3 / 2) * innerHeight / 2 * .62 + 2 : 5); } this.bG = this.bG === undefined ? b : this.bG + (b - this.bG) * .35; b = Math.round(this.bG); const m = W / 2, l = 7; c.lineCap = 'butt'; for (const [r, k] of [['rgba(0,0,0,.65)', 4], [this.a.renk, 2]]) { c.strokeStyle = r; c.lineWidth = k; const e = k === 4 ? 1 : 0; c.beginPath(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(m + x * (b - e), m + y * (b - e)); c.lineTo(m + x * (b + l + e), m + y * (b + l + e)); } c.stroke(); } this.isaretCiz(c, t, W);
   }
   isaretCiz(c, t, W) { const k = t - (this.isT || -9); if (k > .28) return; const m = W / 2, a = 1 - k / .28; c.strokeStyle = this.isR; c.globalAlpha = a; c.lineWidth = 2.5; c.beginPath(); for (const [x, y] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { c.moveTo(m + x * 9, m + y * 9); c.lineTo(m + x * 17, m + y * 17); } c.stroke(); c.globalAlpha = 1; }
@@ -69,7 +69,7 @@ export class Hud {
   satin(v = !this.satinAcik, sessiz) { if (v && (!this.m || this.m.sat <= 0 || !this.o.canli())) { if (this.o?.canli()) this.akis('Satın alma süresi bitti'); return; } if (v === this.satinAcik) return; this.satinAcik = v; $('h-satin').hidden = !v; if (v) { document.exitPointerLock?.(); this.satinYaz(); } else if (!sessiz) this.o?.kilitle(); }
   satinTus(n) { const k = [...$('s-kat').children][n - 1]; k?.click(); }
   al(id) { this.o.gonder({ t: 'al', id }); }
-  hizliAl() { const p = this.b.para, var_ = this.b.s[0]; if (!var_) { const l = this.o.takim ? ['AR_M4A1', 'AR_FAMAS_F1', 'SMG_MP5A3', 'SMG_MAC10'] : ['AR_AK47', 'AR_Galil_ARM', 'SMG_MP5A3', 'SMG_MAC10'], id = l.find(k => S[k].fiyat + (p > 3000 ? 650 : 0) <= p); if (id) this.al(id); } for (const k of ['kask', 'yelek', ...(this.o.takim ? ['kit'] : []), 'sm', 'fl', 'he', 'mo']) this.al(k); }
+  hizliAl() { const p = this.b.para, var_ = this.b.s[0]; if (!var_) { const l = this.o.takim ? ['AR_M16A2', 'AR_ASVal', 'SMG_MP5A3', 'SMG_Hurda'] : ['AR_AK47', 'AR_ASVal', 'SMG_MP5A3', 'SMG_Hurda'], id = l.find(k => S[k].fiyat + (p > 3000 ? 650 : 0) <= p); if (id) this.al(id); } for (const k of ['kask', 'yelek', ...(this.o.takim ? ['kit'] : []), 'sm', 'fl', 'he', 'mo']) this.al(k); }
   satinYaz() {
     const b = this.b, p = b.para; $('s-para').textContent = p.toLocaleString('tr-TR') + ' $'; const K = { ...TURLER, ekipman: 'Ekipman' }; $('s-kat').replaceChildren(...Object.entries(K).map(([k, ad], i) => { const e = el('button', k === this.kategori ? 'secili' : ''); e.type = 'button'; e.append(el('b', '', i + 1), ad); e.onclick = () => { this.kategori = k; this.satinYaz(); }; return e; }));
     const L = $('s-liste'), D = $('s-bilgi'); L.className = this.kategori === 'ekipman' ? 'ekipman' : ''; const kart = (id, ad, f, sahip, ik, ac) => { const e = el('button', (sahip ? 'sahip ' : '') + (f > p ? 'pahali' : '')); e.type = 'button'; if (ik) e.append(ikon(id)); e.append(el('strong', '', ad)); if (ac) e.append(el('small', '', ac)); e.append(el('span', '', sahip === true ? 'Sende var' : f.toLocaleString('tr-TR') + ' $')); e.onclick = () => this.al(id); return e; };

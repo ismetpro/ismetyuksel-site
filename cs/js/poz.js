@@ -18,6 +18,26 @@ const SA = Math.sin(40 * RAD), CA = Math.cos(40 * RAD), UA = 290, FA = 260;
 export let KEMIK = [], NO = {}, DIN = [], EBE = [];
 export function iskeletKur(j) { KEMIK = j.bones.map(b => b[0]); NO = Object.fromEntries(KEMIK.map((k, i) => [k, i])); DIN = j.bones.map(b => b[1].map(v => v * 1000)); EBE = j.bones.map(b => b[2]); }
 
+// ---- hareket klipleri: kalça ve bacaklar yakalanmış hareketten gelir, gövde ve kollar nişana göre hesaplanır
+let KL = null; const kis = (v, a, b) => v < a ? a : v > b ? b : v;
+export function hareketKur(h) { const K = { kare: h.kare, kem: h.kemik.map(k => NO[k]), don: {}, sab: {} }, nb = h.kemik.length; let o = 0; for (const c of h.klip) { const n = c.y ? h.kare : 1, k = { q: h.q.subarray(o, o += nb * n * 4), adim: c.adim }; if (c.y) (K.don[c.t] ??= []).push(k); else K.sab[c.t] = k; } KL = K; }
+/** hıza, yöne ve eğilmeye göre klip ağırlıkları: [klip, ağırlık, döngü mü] */
+function agirlik(v, yon, e, hava) {
+  const r = [], y = v < .08 ? 0 : Math.min(1, v / 1.2), kos = kis((v - 2.4) / 1.8, 0, 1), g = 1 - hava, a = (((-yon / RAD / 45) % 8) + 8) % 8, i = Math.floor(a), f = a - i, yer = (t, w) => { if (w > .004) { const l = KL.don[t]; if (f < .996) r.push([l[i % 8], w * (1 - f), 1]); if (f > .004) r.push([l[(i + 1) % 8], w * f, 1]); } };
+  if (g > .004) { if (y < 1) { if (e < .996) r.push([KL.sab.Stand_Idle, g * (1 - y) * (1 - e), 0]); if (e > .004) r.push([KL.sab.Crouch_Idle, g * (1 - y) * e, 0]); } yer('Walk', g * y * (1 - e) * (1 - kos)); yer('Run', g * y * (1 - e) * kos); yer('Crouch', g * y * e); } if (hava > .004) r.push([KL.sab.Jump_Loop_Fall, hava, 0]); return r;
+}
+/** metre başına faz (radyan): ayak kaymasın */
+export function adimFaz(v, yon, e) { if (!KL) return yumus(2, 1.53, Math.min(1, v / 5)); let t = 0, w = 0; for (const [k, a, d] of agirlik(Math.max(v, 1.3), yon, e, 0)) if (d) { t += k.adim * a; w += a; } return 2 * Math.PI / (t / w || 2); }
+function klipBacak(Q, o, e) {
+  const n = KL.kare, t = (((o.faz || 0) / (2 * Math.PI) % 1) + 1) % 1 * n, i = Math.floor(t) % n, j = (i + 1) % n, u = t - Math.floor(t), A = agirlik(o.hiz || 0, o.yon || 0, e, o.hava || 0);
+  KL.kem.forEach((b, k) => {
+    let x = 0, y = 0, z = 0, w = 0; for (const [c, g, d] of A) { const q = c.q; for (const [f, h] of d ? [[i, 1 - u], [j, u]] : [[0, 1]]) { const p = (k * (d ? n : 1) + f) * 4, a = g * h * (q[p] * x + q[p + 1] * y + q[p + 2] * z + q[p + 3] * w < 0 ? -1 : 1); x += q[p] * a; y += q[p + 1] * a; z += q[p + 2] * a; w += q[p + 3] * a; } }
+    Q[b] = qm(x, y, z, w);
+  });
+}
+/** dördeyden 3x3 (boyu önemsiz) */
+export function qm(x, y, z, w) { const s = 2 / (x * x + y * y + z * z + w * w || 1); return [1 - s * (y * y + z * z), s * (x * y - z * w), s * (x * z + y * w), s * (x * y + z * w), 1 - s * (x * x + z * z), s * (y * z - x * w), s * (x * z - y * w), s * (y * z + x * w), 1 - s * (x * x + y * y)]; }
+
 function fk(Q, ofs) { const P = []; for (let b = 0; b < KEMIK.length; b++) P[b] = EBE[b] < 0 ? top(DIN[b], ofs || [0, 0, 0]) : top(P[EBE[b]], uyg(Q[EBE[b]], fark(DIN[b], DIN[EBE[b]]))); return P; }
 
 /** kol ters kinematiği; omuz noktası sh */
@@ -27,11 +47,11 @@ function kol(Q, sh, sol, bilek, kutup) {
   Q[NO[ad + 'UpperArm']] = iki(r, h0, fark(e, sh), kat(u, -s)); Q[NO[ad + 'LowerArm']] = iki(r, h0, fark(w, e), kat(u, -s)); return { e, w };
 }
 /** silah çerçevesi G (3x3) ve tetik noktası tr'ye göre iki eli yerleştirir; om: [sol omuz, sağ omuz] */
-export function kavra(Q, om, G, tr, tut, solEl, solBos) {
+export function kavra(Q, om, G, tr, tut, solEl, solBos, solDon) {
   const l = [G[1], G[4], G[7]], u = [G[2], G[5], G[8]];
   if (om[1]) { const t = uyg(don(l, -18), u), d = cap(l, t), r = [0, -SA, -CA], a = sutun(t, d, cap(t, d)), b = sutun(X, r, cap(X, r)); const gp = top(tr, uyg(G, tut)); kol(Q, om[1], false, fark(fark(gp, kat(d, 118)), kat(l, 36)), [-.25, -.75, -1]); Q[NO.RightHand] = carT(a, b); }
   if (om[0]) {
-    const d2 = uyg(don(u, 40), kat(l, -1)), t2 = cap(u, d2), r = [0, SA, -CA], lp = solBos || top(tr, uyg(G, solEl)), wl = fark(fark(lp, kat(d2, 96)), kat(u, 42)), k = kol(Q, om[0], true, wl, [-.1, .55, -1]);
+    let d2 = uyg(don(u, 40), kat(l, -1)), t2 = cap(u, d2), u2 = u; if (solDon) { d2 = uyg(solDon, d2); t2 = uyg(solDon, t2); u2 = uyg(solDon, u); } const r = [0, SA, -CA], lp = solBos || top(tr, uyg(G, solEl)), wl = fark(fark(lp, kat(d2, 96)), kat(u2, 42)), k = kol(Q, om[0], true, wl, [-.1, .55, -1]);
     Q[NO.LeftHand] = carT(sutun(t2, d2, cap(t2, d2)), sutun(X, r, cap(X, r))); return k;
   }
 }
@@ -45,10 +65,10 @@ const yumus = (a, b, t) => a + (b - a) * t;
  */
 export function poz(o) {
   const n = KEMIK.length, Q = Array(n).fill(I), e = o.egik || 0, h = Math.min(1, (o.hiz || 0) / 5.6), p = Math.max(-80, Math.min(80, o.pitch || 0));
-  let yn = o.yon || 0, ters = 1; if (Math.abs(yn) > 1.75) { yn -= Math.sign(yn) * Math.PI; ters = -1; } const kal = -(yn / RAD) * .75 * Math.min(1, h * 3);        // kalça hareket yönüne döner
+  let yn = o.yon || 0, ters = 1; if (Math.abs(yn) > 1.75) { yn -= Math.sign(yn) * Math.PI; ters = -1; } const kal = KL ? 0 : -(yn / RAD) * .75 * Math.min(1, h * 3);        // kalça hareket yönüne döner
   const s = Math.sin(o.faz || 0), lean = 8 + 6 * h * ters * (1 - Math.abs(yn) / 1.6) + 12 * e - p * .28;
   Q[0] = dz(-8 + kal); Q[1] = car(dz(-12 + kal * .4), dy(lean * .5)); Q[2] = car(dz(-16 + 4 * s * h), dy(lean)); Q[3] = car(Q[2], dy(-lean * .5)); Q[4] = car(car(dz(-3), dx(10)), dy(10 - p * .85));
-  for (const [ad, of] of [['Left', 0], ['Right', Math.PI]]) {
+  if (KL) klipBacak(Q, o, e); else for (const [ad, of] of [['Left', 0], ['Right', Math.PI]]) {
     const f = (o.faz || 0) + of, si = Math.sin(f) * ters, co = Math.cos(f) * ters, sol = ad === 'Left', du = sol ? [20, 18, 0] : [-14, 14, 0], cu = sol ? [86, 100, 0] : [22, 104, 38], A = 14 + 30 * h, K = 30 + 62 * h, w = Math.min(1, h * 4);
     let t = yumus(du[0], A * si + 3, w), k = yumus(du[1], 10 + K * Math.max(0, co) ** 1.3 + (si > 0 ? 8 : 4), w), a = yumus(0, -10 * Math.max(si, 0) + 34 * Math.max(-si, 0) * h, w);
     if (e) { t = yumus(t, cu[0] + 16 * si * w, e); k = yumus(k, cu[1] + 14 * Math.max(0, co) * w, e); a = yumus(a, cu[2] * (1 - w * .5), e); }
@@ -74,8 +94,8 @@ export function poz(o) {
 export function yaz(M, i, q, t) { M[i] = q[0]; M[i + 1] = q[3]; M[i + 2] = q[6]; M[i + 3] = 0; M[i + 4] = q[1]; M[i + 5] = q[4]; M[i + 6] = q[7]; M[i + 7] = 0; M[i + 8] = q[2]; M[i + 9] = q[5]; M[i + 10] = q[8]; M[i + 11] = 0; M[i + 12] = t[0] * .001; M[i + 13] = t[1] * .001; M[i + 14] = t[2] * .001; M[i + 15] = 1; }
 
 /** birinci şahıs kollar: göz orijinde. tr mm, G 3x3 */
-export function kollar(G, tr, sil, sb, solYok) {
-  const n = KEMIK.length, Q = Array(n).fill(I), om = [[-60, 175, -245], [-90, -190, -235]], M = new Float32Array(16 * n), P = []; const kr = kavra(Q, solYok ? [null, om[1]] : om, G, tr, sil.tut || [-46, 0, -88], sil.sol || [235, 0, -28], sb);
+export function kollar(G, tr, sil, sb, solYok, solDon) {
+  const n = KEMIK.length, Q = Array(n).fill(I), om = [[-60, 175, -245], [-90, -190, -235]], M = new Float32Array(16 * n), P = []; const kr = kavra(Q, solYok ? [null, om[1]] : om, G, tr, sil.tut || [-46, 0, -88], sil.sol || [235, 0, -28], sb, solDon);
   for (const [a, o] of [['Left', om[0]], ['Right', om[1]]]) {
     const u = NO[a + 'UpperArm'], l = NO[a + 'LowerArm'], h = NO[a + 'Hand'], gizle = solYok && a === 'Left'; P[u] = gizle ? [-500, 0, -900] : o; P[l] = top(P[u], uyg(Q[u], fark(DIN[l], DIN[u]))); P[h] = top(P[l], uyg(Q[l], fark(DIN[h], DIN[l])));
     for (const b of [u, l, h]) yaz(M, b * 16, Q[b], fark(P[b], uyg(Q[b], DIN[b])));

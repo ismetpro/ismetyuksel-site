@@ -3,7 +3,7 @@
 
 import { Oda, Liste, ACIK, yeniKod, temizAd, temizKod } from './oda.js';
 import { HARITALAR, BOTSEVIYE } from './silahlar.js';
-import { DOKUN, tamEkran, tamEkranBirak, uyanik } from './dokunma.js?v=5';
+import { DOKUN, tamEkran, tamEkranBirak, uyanik } from './dokunma.js?v=6';
 
 const $ = i => document.getElementById(i), el = (t, c, m) => { const e = document.createElement(t); if (c) e.className = c; if (m !== undefined) e.textContent = m; return e; };
 const oku = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } }, yaz = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* depolama kapalı */ } };
@@ -11,7 +11,7 @@ const bekle = ms => new Promise(r => setTimeout(r, ms)), HEDEF = { 4: '4 tur', 7
 /** dokunmatik ayarlardan önce kaydedilmiş telefonlarda grafik yeniden düşükten başlar */
 const eskiAyar = () => { const a = oku('cs-ayar', {}); if (DOKUN && a.dokHassas === undefined) delete a.kalite; return a; };
 const ayar = Object.assign({ hassas: 1.6, ses: .7, kalite: DOKUN ? 'dusuk' : 'orta', dinamik: true, renk: RENK[0], dokHassas: 1, yardim: true }, eskiAyar(), { fov: DOKUN ? 64 : 74 });
-const secim = Object.assign({ harita: 1, seviye: 5, hedef: 7 }, oku('cs-lobi', {}));
+const ILK = +Object.keys(HARITALAR)[0], secim = Object.assign({ harita: ILK, seviye: 5, hedef: 7 }, oku('cs-lobi', {})); if (!HARITALAR[secim.harita]) secim.harita = ILK;
 const EKRAN = ['ana', 'lobi', 'yukle', 'oyun'];
 let liste = null, oda = null, lobi = null, yedek = null, oyun = null, hud = null, gorsel = null, sunucu = null, gecis = 0, nesil = 0, G = null; const dunyalar = {};
 
@@ -31,7 +31,7 @@ function ana(not) {
 function listeKapat(haric) { liste?.kapat(haric); liste = null; }
 function listeCiz(l) {
   const u = $('a-liste'); u.replaceChildren(); if (!l?.length) { u.append(el('li', 'bos', !l ? 'Lobiler aranıyor…' : liste?.hata ? 'Lobi listesine ulaşılamadı. Botlarla oynayabilirsin.' : 'Şu an açık lobi yok. İlkini sen kur.')); return; }
-  for (const b of l.sort((a, c) => a.kod.localeCompare(c.kod))) { const h = HARITALAR[b.harita] ? b.harita : 1, li = el('li'), d = el('button'), im = el('img'); d.type = 'button'; im.src = `veri/harita/${h}.webp`; im.alt = ''; const kisi = Math.max(1, Math.min(6, b.kisi | 0)); d.append(im, el('strong', '', `${temizAd(b.ad) || 'Oyuncu'} lobisi`), el('b', '', `${kisi}/6`), el('span', '', `${HARITALAR[h]}, bot seviyesi ${b.sv | 0}${b.faz === 'oyun' ? ', maç sürüyor' : ''}`)); d.disabled = kisi >= 6; d.onclick = () => katil(b.kod, b.hat); li.append(d); u.append(li); }
+  for (const b of l.sort((a, c) => a.kod.localeCompare(c.kod))) { const h = HARITALAR[b.harita] ? b.harita : ILK, li = el('li'), d = el('button'), im = el('img'); d.type = 'button'; im.src = `veri/harita/${h}.webp`; im.alt = ''; const kisi = Math.max(1, Math.min(6, b.kisi | 0)); d.append(im, el('strong', '', `${temizAd(b.ad) || 'Oyuncu'} lobisi`), el('b', '', `${kisi}/6`), el('span', '', `${HARITALAR[h]}, bot seviyesi ${b.sv | 0}${b.faz === 'oyun' ? ', maç sürüyor' : ''}`)); d.disabled = kisi >= 6; d.onclick = () => katil(b.kod, b.hat); li.append(d); u.append(li); }
 }
 $('a-kodla').onsubmit = e => { e.preventDefault(); const k = temizKod($('a-kod').value); if (k.length < 4) { uyar('Lobi kodunu yaz.'); $('a-kod').focus(); return; } katil(k); };
 $('a-kur').onclick = () => kur(false); $('a-tek').onclick = () => kur(true);
@@ -117,12 +117,12 @@ $('l-basla').onclick = () => { if (oda?.sahip && lobi.faz === 'lobi') { tamEkran
 function baslat(devam) { lobi.faz = 'oyun'; oda.yay(lobi); oda.duyur(); macaGir(devam); }
 function yukleGoster(h, ne) { $('y-ad').textContent = HARITALAR[h]; $('y-resim').src = `veri/harita/${h}.webp`; $('y-ne').textContent = ne; $('y-bar').value = 0; ekran('yukle'); }
 /** oyun kodu lobideyken arkada iner */
-async function kodlar() { for (let i = 0; ; i++) try { return await Promise.all([import('./gorsel.js?v=4'), import('./oyun.js?v=5'), import('./arayuz.js?v=5'), import('./veri.js'), import('./poz.js'), import('./ses.js'), import('./mac.js')]); } catch (e) { if (i > 2) throw e; await bekle(700); } }
+async function kodlar() { for (let i = 0; ; i++) try { return await Promise.all([import('./gorsel.js?v=6'), import('./oyun.js?v=6'), import('./arayuz.js?v=6'), import('./veri.js'), import('./poz.js'), import('./ses.js'), import('./mac.js')]); } catch (e) { if (i > 2) throw e; await bekle(700); } }
 async function macaGir(devam) {
   const n = G = ++gecis, L = lobi, o = oda; uyanik(true); yukleGoster(L.harita, 'Harita yükleniyor…'); const bar = (v, m) => { if (G === n) { $('y-bar').value = v; if (m) $('y-ne').textContent = m; } };
   try {
-    const [{ Gorsel }, { Oyun }, { Hud }, { haritaVeri, json }, { iskeletKur }, Ses] = await kodlar(); Ses.sesBaslat(); Ses.sesDuzey(ayar.ses);
-    if (!macaGir.isk) { iskeletKur(await json('iskelet.json')); macaGir.isk = 1; } const d = dunyalar[L.harita] ??= await haritaVeri(L.harita, v => bar(v * .5)); if (G !== n) return;
+    const [{ Gorsel }, { Oyun }, { Hud }, { haritaVeri, json, paket }, { iskeletKur, hareketKur }, Ses] = await kodlar(); Ses.sesBaslat(); Ses.sesDuzey(ayar.ses);
+    if (!macaGir.isk) { const [i, h] = await Promise.all([json('iskelet.json'), paket('hareket.bin')]); iskeletKur(i); hareketKur(h); macaGir.isk = 1; } const d = dunyalar[L.harita] ??= await haritaVeri(L.harita, v => bar(v * .5)); if (G !== n) return;
     bar(.55, 'Sahne kuruluyor…'); await bekle(30); if (!gorsel || gorsel.kalite !== ayar.kalite) { if (gorsel) { gorsel.r.dispose(); const c = $('tuval'), y = c.cloneNode(); c.replaceWith(y); } gorsel = new Gorsel($('tuval'), ayar.kalite, DOKUN); gorsel.kalite = ayar.kalite; } await gorsel.hazirla(); if (gorsel.haritaNo !== L.harita) { gorsel.haritaKur(d.h); gorsel.haritaNo = L.harita; } gorsel.boyut();
     const top = Math.max(1, gorsel.bekleyen || 0), son = simdi() + 15; while (gorsel.bekleyen > 0 && simdi() < son && G === n) { bar(.6 + .35 * (1 - gorsel.bekleyen / top), 'Dokular yükleniyor…'); await bekle(80); } if (G !== n) return;
     hud = new Hud(ayar); hud.tek = !!L.tek; hud.sohbet = m => gonder({ t: 'sohbet', m }); hud.radarKur(d, ['SITE_A', 'SITE_B'].map(k => { const [x, y] = d.pts[k], i = d.ag.yakin(x, 0, -y); return { ad: k[5], x: d.ag.x[i], y: d.ag.y[i], z: d.ag.z[i] }; }));

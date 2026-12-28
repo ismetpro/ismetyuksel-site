@@ -3,7 +3,7 @@
 
 import { S, SIRA, NO as SNO, BOMBALAR, ESYA, KARAKTER, BOTAD, slotu, hasarHesapla, sapma, desen } from './silahlar.js';
 import { yeniGovde, adim, gozY, boy, BIRIM, altBul } from './hareket.js';
-import { poz, isabet, kafa } from './poz.js';
+import { poz, isabet, adimFaz } from './poz.js';
 import { Beyin, Taktik } from './bot.js';
 
 export const DONMA = 8, TUR = 105, C4SURE = 40, KURMA = 3.2, SONRASI = 6, SATINAL = 20;
@@ -23,6 +23,9 @@ export function bombaAdim(b, dt, K) {
 }
 export const atisHizi = (yaw, pitch, guc, o) => { const p = pitch + 10 * Math.PI / 180 * (1 - Math.abs(pitch) / (Math.PI / 2)), v = 675 * BIRIM * (.3 + .7 * guc) * 1.25, c = Math.cos(p); return [-Math.sin(yaw) * c * v + o.vx * .8, Math.sin(p) * v + Math.max(0, o.vy) * .5, -Math.cos(yaw) * c * v + o.vz * .8]; };
 
+/** isabet hesabı için duruş: ekrandaki koşu ve eğilme pozuyla aynı gövde */
+export function durus(o, g) { const h = Math.hypot(g.vx, g.vz), s = Math.sin(g.yaw), c = Math.cos(g.yaw); return { pitch: g.pitch * 57.3, egik: g.egik, hiz: h, yon: h > .3 ? Math.atan2(c * g.vx - s * g.vz, -s * g.vx - c * g.vz) : 0, faz: o.pf || 0, hava: g.yer ? 0 : 1, silah: {} }; }
+
 export class Mac {
   /** dunya: {kati, ag, pts} · ayar: {harita, seviye, hedef} · yay(kime|null, mesaj, hizli) */
   constructor(dunya, ayar, yay) {
@@ -30,8 +33,10 @@ export class Mac {
     this.skor = [0, 0]; this.tur = 0; this.yari = 0; this.faz = 'bekle'; this.bitis = 0; this.kayip = [0, 0]; this.c4 = { d: 'yok' }; this.gecmisT = 0; this.kirli = true; this.anlik = 0;
     this.sit = ['SITE_A', 'SITE_B'].map(k => { const [x, y] = dunya.pts[k], n = this.ag.yakin(x, 0, -y); return { ad: k[5], x: this.ag.x[n], y: this.ag.y[n], z: this.ag.z[n], n }; });
     this.dog = ['A', 'B'].map(t => [1, 2, 3, 4, 5].map(i => { const [x, y] = dunya.pts[`SPAWN_${t}_${i}`]; return [x, this.ag.y[this.ag.yakin(x, 0, -y)], -y]; }));
+    // doğunca yolun başladığı yöne bakılır
+    this.dogYon = [0, 1].map(t => { const n = k => this.ag.yakin(...this.dog[k][2]), y = this.ag.yol(n(t), n(1 - t)); if (!y) return t ? Math.PI : 0; const [x, , z] = this.dog[t][2], k = y.find(q => Math.hypot(this.ag.x[q] - x, this.ag.z[q] - z) > 6) ?? y.at(-1); return Math.atan2(x - this.ag.x[k], z - this.ag.z[k]); });
     const ad = [...BOTAD].sort(() => Math.random() - .5), kar = [0, 1].map(t => [...KARAKTER[t]].sort(() => Math.random() - .5));
-    for (let i = 0; i < 6; i++) this.o.push({ id: i, ekip: i % 2, takim: i % 2, sahip: null, ad: ad[i], botAd: ad[i], kars: [kar[0][i >> 1], kar[1][i >> 1]], g: yeniGovde(), sag: false, hp: 0, zirh: 0, kask: false, kit: false, para: 800, s: {}, bomba: { he: 0, fl: 0, sm: 0, mo: 0 }, slot: 2, k: 0, ol: 0, as: 0, mvp: 0, gec: [], girdi: {}, atis: 0, sonAtis: -9, hazir: 0, dol: 0, kor: 0, veren: {}, devir: 0, son: 0, faz: 0 });
+    for (let i = 0; i < 6; i++) this.o.push({ id: i, ekip: i % 2, takim: i % 2, sahip: null, ad: ad[i], botAd: ad[i], kars: [0, 1].map(t => kar[t][(i >> 1) % kar[t].length]), g: yeniGovde(), sag: false, hp: 0, zirh: 0, kask: false, kit: false, para: 800, s: {}, bomba: { he: 0, fl: 0, sm: 0, mo: 0 }, slot: 2, k: 0, ol: 0, as: 0, mvp: 0, gec: [], girdi: {}, atis: 0, sonAtis: -9, hazir: 0, dol: 0, kor: 0, veren: {}, devir: 0, son: 0, faz: 0 });
     this.taktik = [new Taktik(this, 0), new Taktik(this, 1)]; for (const o of this.o) o.beyin = new Beyin(this, o);
   }
 
@@ -50,9 +55,9 @@ export class Mac {
     if (this.tur === yarida + 1 && this.skor[0] + this.skor[1] === yarida && !this.yari) { this.yari = 1; for (const o of this.o) { o.takim = o.ekip ^ 1; o.para = 800; o.s = {}; o.zirh = 0; o.kask = o.kit = false; o.bomba = { he: 0, fl: 0, sm: 0, mo: 0 }; o.oldu = true; } this.kayip = [0, 0]; this.olay('yari'); }
     this.faz = 'donma'; this.bitis = this.t + DONMA; this.yer = []; this.gr = []; this.sis = []; this.yangin = []; this.sesler = []; this.satinT = this.t + DONMA + SATINAL; this.turT = this.t + DONMA;
     for (const t of [0, 1]) this.o.filter(o => o.takim === t).forEach((o, i) => {
-      const [x, y, z] = this.dog[t][i + 1]; if (!o.sag || o.oldu) { o.s = { 2: o.oldu || !o.s[2] ? this.silah(t ? 'PST_USP45' : 'PST_Glock17') : o.s[2] }; if (!o.sag) { o.zirh = 0; o.kask = o.kit = false; o.bomba = { he: 0, fl: 0, sm: 0, mo: 0 }; } }
+      const [x, y, z] = this.dog[t][i + 1]; if (!o.sag || o.oldu) { o.s = { 2: o.oldu || !o.s[2] ? this.silah('PST_MakarovPM') : o.s[2] }; if (!o.sag) { o.zirh = 0; o.kask = o.kit = false; o.bomba = { he: 0, fl: 0, sm: 0, mo: 0 }; } }
       for (const k of [1, 2]) if (o.s[k]) Object.assign(o.s[k], this.silah(o.s[k].id)); o.s[3] = { id: 'bicak' };
-      Object.assign(o, { sag: true, hp: 100, oldu: false, c4: false, kullan: false, is: null, slot: o.s[1] ? 1 : 2, atis: 0, dol: 0, hazir: this.t + .5, kor: 0, veren: {}, gec: [], turK: 0, turHasar: 0 }); o.g = yeniGovde(x, y, z, t ? Math.PI : 0); o.g.yer = true; o.beyin.sifirla(); this.dogur(o);
+      Object.assign(o, { sag: true, hp: 100, oldu: false, c4: false, kullan: false, is: null, slot: o.s[1] ? 1 : 2, atis: 0, dol: 0, hazir: this.t + .5, kor: 0, veren: {}, gec: [], turK: 0, turHasar: 0 }); o.g = yeniGovde(x, y, z, this.dogYon[t]); o.g.yer = true; o.beyin.sifirla(); this.dogur(o);
     });
     const sal = this.o.filter(o => o.takim === 0), c = sal.find(o => o.sahip !== null && Math.random() < .5) || sal[Math.floor(Math.random() * 3)]; c.c4 = true; this.c4 = { d: 'elde', sahip: c.id };
     for (const k of this.taktik) k.yeni(); for (const o of this.o) { if (o.sahip === null) o.beyin.satinal(); this.benYolla(o); } this.kirli = true; this.olay('tur', this.tur);
@@ -114,7 +119,7 @@ export class Mac {
   geride(o, gecik) { if (gecik < .01 || !o.gec.length) return o.g; const z = this.t - gecik, H = o.gec; for (let i = H.length - 1; i > 0; i--) if (H[i - 1].t <= z) { const a = H[i - 1], b = H[i], k = Math.min(1, (z - a.t) / (b.t - a.t || 1)); return { ...o.g, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: b.yaw, pitch: b.pitch, egik: b.egik }; } return o.g; }
   mermi(o, w, x, y, z, dx, dy, dz, gecik, ek) {
     let uz = 0; const iz = [], vuru = new Set(), en = w.yakin || 180, GUC = { tabanca: .5, hafif: .65, tufek: 1, nisanci: 1.5, pompa: .3, agir: 1.2, bicak: 0 }[w.tur];
-    const kur = this.o.filter(q => q !== o && q.sag).map(q => ({ q, g: this.geride(q, gecik) })).filter(({ g }) => { const ax = g.x - x, ay = g.y + .9 - y, az = g.z - z, t = ax * dx + ay * dy + az * dz; return t > -1 && Math.hypot(ax - dx * t, ay - dy * t, az - dz * t) < 1.4; }).map(k => ({ ...k, pz: poz({ pitch: k.g.pitch * 57.3, egik: k.g.egik, silah: {} }) }));
+    const kur = this.o.filter(q => q !== o && q.sag).map(q => ({ q, g: this.geride(q, gecik) })).filter(({ g }) => { const ax = g.x - x, ay = g.y + .9 - y, az = g.z - z, t = ax * dx + ay * dy + az * dz; return t > -1 && Math.hypot(ax - dx * t, ay - dy * t, az - dz * t) < 1.4; }).map(k => ({ ...k, pz: poz(durus(k.q, k.g)) }));
     for (let kat = 0; kat < 4; kat++) {
       const h = this.kati.isin(x, y, z, dx, dy, dz, en - uz), m = h ? h.t : en - uz, V = [];
       for (const k of kur) { if (vuru.has(k.q)) continue; const r = isabet(k.g, k.pz, x, y, z, dx, dy, dz, m + (w.yakin ? .3 : 0)); if (r) V.push([r, k.q]); }
@@ -200,7 +205,7 @@ export class Mac {
       // yerden alma
       if (o.sag) { const g = o.g; if (this.c4.d === 'yerde' && o.takim === 0 && Math.hypot(this.c4.x - g.x, this.c4.z - g.z) < 1 && Math.abs(this.c4.y - g.y) < 1.5 && !(this.c4.atan === o.id && t - this.c4.at < 2)) { o.c4 = true; this.c4 = { d: 'elde', sahip: o.id }; this.kirli = true; this.benYolla(o); this.olay('c4al', o.id); } if (this.faz !== 'donma') for (const y of this.yer) if (!o.s[slotu(y.w.id)] && Math.hypot(y.x - g.x, y.z - g.z) < .8 && Math.abs(y.y - g.y) < 1.2 && !(y.atan === o.id && t - y.t < 2)) { this.topla(o, y.n); break; } }
     }
-    if (t - this.gecmisT > .03) { this.gecmisT = t; for (const o of this.o) { o.gec.push({ t, x: o.g.x, y: o.g.y, z: o.g.z, yaw: o.g.yaw, pitch: o.g.pitch, egik: o.g.egik }); if (o.gec.length > 20) o.gec.shift(); } }
+    if (t - this.gecmisT > .03) { const gt = t - this.gecmisT; this.gecmisT = t; for (const o of this.o) { if (o.sag) { const q = durus(o, o.g); o.pf = (o.pf || 0) + q.hiz * gt * adimFaz(q.hiz, q.yon, q.egik); } o.gec.push({ t, x: o.g.x, y: o.g.y, z: o.g.z, yaw: o.g.yaw, pitch: o.g.pitch, egik: o.g.egik }); if (o.gec.length > 20) o.gec.shift(); } }
     // el bombaları
     for (const b of this.gr) {
       b.t += dt; const c = bombaAdim(b, dt, this.kati); if (c) b.sek++;

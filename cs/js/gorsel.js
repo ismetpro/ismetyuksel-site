@@ -42,13 +42,15 @@ export class Gorsel {
   // ---------------------------------------------------------------- malzemeler
   /** küçültülmüş kopya: telefonda ekran belleği az */
   kucult(i) { const k = this.k, w = Math.min(k.doku || 1e9, k.yari ? Math.max(256, i.width / 2) : i.width); if (!this.mobil || w >= i.width) return i; const c = document.createElement('canvas'); c.width = w; c.height = Math.max(1, Math.round(i.height * w / i.width)); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); return c; }
-  dokuAl(ad, renk) { return this.doku[ad] ??= (() => { const t = this.yuk.load(`${KOK}doku/${ad}.webp`, () => { t.image = this.kucult(t.image); this.bekleyen--; }, undefined, () => { this.bekleyen--; if (!t.yine) { t.yine = 1; setTimeout(() => this.yuk.load(`${KOK}doku/${ad}.webp?2`, y => { t.image = this.kucult(y.image); t.needsUpdate = true; }), 1500); } }); this.bekleyen = (this.bekleyen || 0) + 1; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.k.aniso; if (renk) t.colorSpace = THREE.SRGBColorSpace; return t; })(); }
+  /** tarama haritalarının büyük doku sayfaları (f): düşük ayarda ve telefonda yarım boy dosya iner */
+  dokuAl(ad, renk, sayfa) { return this.doku[ad] ??= (() => { if (sayfa && (this.mobil || this.k === KALITE.dusuk)) ad += '_K'; const t = this.yuk.load(`${KOK}doku/${ad}.webp`, () => { if (!sayfa) t.image = this.kucult(t.image); this.bekleyen--; }, undefined, () => { this.bekleyen--; if (!t.yine) { t.yine = 1; setTimeout(() => this.yuk.load(`${KOK}doku/${ad}.webp?2`, y => { t.image = sayfa ? y.image : this.kucult(y.image); t.needsUpdate = true; }), 1500); } }); this.bekleyen = (this.bekleyen || 0) + 1; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.k.aniso; if (renk) t.colorSpace = THREE.SRGBColorSpace; return t; })(); }
   mat(ad) {
     if (this.mats[ad]) return this.mats[ad]; const p = this.tablo[ad] || { r: .7, c: [.4, .4, .4] }; let m;
     if (p.e !== undefined && p.c && !p.r) { m = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(...p.c), emissiveIntensity: Math.min(3.2, .7 + p.e * .28), roughness: 1 }); m.userData.isik = true; }
     else {
       m = new THREE.MeshStandardMaterial({ roughness: p.r, metalness: p.m || 0 });
-      if (p.t) { m.map = this.dokuAl(ad + '_C', true); m.normalMap = this.dokuAl(ad + '_N'); const o = this.dokuAl(ad + '_ORM'); m.roughnessMap = m.metalnessMap = o; m.roughness = m.metalness = 1; if (p.e) { m.emissiveMap = this.dokuAl(ad + '_E', true); m.emissive.set(0xffffff); m.emissiveIntensity = p.e; } } else m.color.setRGB(...p.c);
+      if (p.f) { m.map = this.dokuAl(ad + '_C', true, true); m.side = THREE.DoubleSide; }
+      else if (p.t) { m.map = this.dokuAl(ad + '_C', true); m.normalMap = this.dokuAl(ad + '_N'); const o = this.dokuAl(ad + '_ORM'); m.roughnessMap = m.metalnessMap = o; m.roughness = m.metalness = 1; if (p.e) { m.emissiveMap = this.dokuAl(ad + '_E', true); m.emissive.set(0xffffff); m.emissiveIntensity = p.e; } } else m.color.setRGB(...p.c);
       if (p.a) { m.transparent = true; m.opacity = p.a; m.depthWrite = false; m.userData.isik = true; } if (ad.startsWith('m_leaf')) { m.side = THREE.DoubleSide; m.shadowSide = THREE.DoubleSide; } if (ad.startsWith('m_canvas')) m.side = THREE.DoubleSide;
     }
     this.yama(m); m.name = ad; return this.mats[ad] = m;
@@ -77,7 +79,7 @@ export class Gorsel {
   }
   isikAl(x, y, z) { const h = this.hv; if (!h) return [.4, .4, .4]; const c = (v, n) => Math.max(0, Math.min(n - 1, Math.round(v))), i = c((x - h.o[0]) / h.s[0], h.n[0]), j = c((-z - h.o[1]) / h.s[1], h.n[1]), k = c((y - h.o[2]) / h.s[2], h.n[2]), q = ((k * h.n[1] + j) * h.n[0] + i) * 3; return [0, 1, 2].map(a => (h.v[q + a] / 255) ** 2.4 * h.mx); }
 
-  async hazirla() { this.tablo ??= await json('malzeme.json'); }
+  async hazirla() { if (!this.tablo) [this.tablo, this.elh] = await Promise.all([json('malzeme.json'), json('elhareket.json')]); }
 
   // ---------------------------------------------------------------- harita
   haritaKur(h) {
@@ -113,12 +115,13 @@ export class Gorsel {
   // ---------------------------------------------------------------- paketten mesh
   geo(h) {
     const P = new Float32Array(h.p.length / 4 * 3); for (let i = 0; i < P.length / 3; i++) for (let k = 0; k < 3; k++) P[i * 3 + k] = h.lo[k] + h.p[i * 4 + k] / 65535 * h.sc[k];
-    const A = { position: new THREE.BufferAttribute(P, 3), normal: new THREE.BufferAttribute(h.n, 4, true), uv: new THREE.Float16BufferAttribute(h.u, 2) }; if (h.j) { A.skinIndex = new THREE.BufferAttribute(h.j, 4); A.skinWeight = new THREE.BufferAttribute(h.w, 4, true); }
+    const A = { position: new THREE.BufferAttribute(P, 3), normal: new THREE.BufferAttribute(h.n, 4, true), uv: h.ul ? new THREE.BufferAttribute(Float32Array.from(h.u, (v, i) => h.ul[i % 2] + v / 65535 * h.us[i % 2]), 2) : new THREE.Float16BufferAttribute(h.u, 2) }; if (h.j) { A.skinIndex = new THREE.BufferAttribute(h.j, 4); A.skinWeight = new THREE.BufferAttribute(h.w, 4, true); }
     const I = new THREE.BufferAttribute(h.i, 1); const yap = f => { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(A)) g.setAttribute(k, a); g.setIndex(I); g.groups = h.g.filter(f).map(q => ({ start: q[1], count: q[2], materialIndex: q[0] })); g.boundingSphere = new THREE.Sphere(V(0, 0, h.j ? .9 : 0), 2.2); return g; };
     return { P, govde: yap(q => !q[3]), ek: yap(q => q[3]), hep: yap(() => true), mats: h.m.map(a => this.mat(a)) };
   }
-  silahYukle(id) { return this.paketler[id] ??= (async () => { const h = await paket(`silah/${id}.bin`), g = this.geo(h); g.h = h; const s = h.sock, mz = s.Muzzle || [.4, 0, 0]; let sx = h.cat === 'Pistol' || h.cat === 'Revolver' ? null : Math.min(.33, Math.max(.16, mz[0] * .46)); if (/Bullpup/.test(h.cat) || id === 'SMG_P90') sx = Math.min(.2, mz[0] * .5); if (id === 'SMG_MAC10' || id === 'SMG_UZI') sx = Math.min(.1, mz[0] * .5); let sz = -.028; if (sx !== null) { let mn = 0; const ek = new Set(); for (const q of h.g) if (q[3]) for (let i = q[1]; i < q[1] + q[2]; i++) ek.add(h.i[i]); for (let i = 0; i < g.P.length / 3; i++) if (!ek.has(i) && Math.abs(g.P[i * 3] - sx) < .02 && Math.abs(g.P[i * 3 + 1]) < .03 && g.P[i * 3 + 2] > -.1) mn = Math.min(mn, g.P[i * 3 + 2]); sz = mn || -.03; } const gr = s.Grip || [-.025, 0, -.055]; g.bilgi = { tut: [(gr[0] - .021) * 1000, 0, (gr[2] - .033) * 1000], sol: sx === null ? [-38, 22, -72] : [sx * 1000, 0, sz * 1000], sarj: s.Magazine ? [s.Magazine[0] * 1000, 0, s.Magazine[2] * 1000 - 60] : [60, 0, -110], kisa: sx === null || /MAC10|UZI/.test(id), namlu: mz, kovan: s.Eject || [0, 0, .02], uzun: mz[0] }; return g; })(); }
+  silahYukle(id) { return this.paketler[id] ??= (async () => { const h = await paket(`silah/f_${id}.bin`), g = this.geo(h); g.h = h; const s = h.sock, mz = s.Muzzle || [.4, 0, 0]; let sx = h.cat === 'Pistol' || h.cat === 'Revolver' ? null : Math.min(.33, Math.max(.16, mz[0] * .46)); if (/Bullpup/.test(h.cat) || id === 'SMG_P90') sx = Math.min(.2, mz[0] * .5); if (id === 'SMG_MAC10' || id === 'SMG_UZI') sx = Math.min(.1, mz[0] * .5); let sz = -.028; if (sx !== null) { let mn = 0; const ek = new Set(); for (const q of h.g) if (q[3]) for (let i = q[1]; i < q[1] + q[2]; i++) ek.add(h.i[i]); for (let i = 0; i < g.P.length / 3; i++) if (!ek.has(i) && Math.abs(g.P[i * 3] - sx) < .02 && Math.abs(g.P[i * 3 + 1]) < .03 && g.P[i * 3 + 2] > -.1) mn = Math.min(mn, g.P[i * 3 + 2]); sz = mn || -.03; } const gr = s.Grip || [-.025, 0, -.055], pan = id === 'LMG_DP28'; g.bilgi = { tut: [(gr[0] - .021) * 1000, 0, (gr[2] - .033) * 1000], sol: h.sol ? [h.sol[0] * 1000, 0, h.sol[1] * 1000] : sx === null ? [-38, 22, -72] : [sx * 1000, 0, sz * 1000], klip: sx !== null && !!s.Magazine && !pan, pivot: s.Magazine, sarj: pan ? [s.Magazine[0] * 1000, 0, 85] : s.Magazine ? [s.Magazine[0] * 1000, 0, s.Magazine[2] * 1000 - 60] : [60, 0, -110], kisa: sx === null || /MAC10|UZI/.test(id), namlu: mz, kovan: s.Eject || [0, 0, .02], uzun: mz[0] }; return g; })(); }
   silahMesh(id) { const g = new THREE.Group(); g.userData.id = id; g.bilgi = { tut: [-46, 0, -88], sol: [235, 0, -28], sarj: [60, 0, -110], kisa: false, namlu: [.4, 0, 0], kovan: [0, 0, .02], uzun: .4 }; g.matrixAutoUpdate = false; this.silahYukle(id).then(p => { g.govde = new THREE.Mesh(p.govde, p.mats); g.sarjor = new THREE.Mesh(p.ek, p.mats); for (const m of [g.govde, g.sarjor]) { m.castShadow = m.receiveShadow = true; m.layers.mask = g.layers.mask; g.add(m); } g.bilgi = p.bilgi; g.dolu = true; }).catch(e => console.error(e)); return g; }
+  bicakMesh(takim) { const g = this.silahMesh('bicak_' + (takim ? 1 : 0)); Object.defineProperty(g, 'bilgi', { get: () => BICAK, set() { } }); return g; }
   /** el yapımı küçük modeller: bıçak, el bombaları, C4 */
   kucukMesh(tur) {
     const g = new THREE.Group(), M = this.kucuk ??= { siyah: this.duz(0x1a1b1d, .6), celik: this.duz(0xb9bcc0, .28, .95), yesil: this.duz(0x47552f, .6), gri: this.duz(0x72777a, .5, .4), kirmizi: this.duz(0x8f1d18, .5), cam: this.duz(0x8a6a2a, .15), bez: this.duz(0xcfc6b0, .9), tan: this.duz(0x9b835a, .7), ekran: this.duz(0x101010, .4, 0, 0xff2a10), beyaz: this.duz(0xd8dadc, .5) }; g.matrixAutoUpdate = false;
@@ -150,6 +153,7 @@ export class Gorsel {
   }
 }
 
+const BICAK = { tut: [-88, 0, -92], sol: [60, 120, -150], kisa: true, namlu: [.15, 0, 0], uzun: .2, bicak: 1 };
 /** kemik matrisleri dışarıdan yazılan mesh */
 class Skin extends THREE.SkinnedMesh {
   constructor(geo, mats) {

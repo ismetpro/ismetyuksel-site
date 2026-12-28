@@ -119,7 +119,7 @@ input[type=range]{width:100%;height:30px;margin:0;accent-color:var(--ink);cursor
 #h-olum em{font-size:13px;font-style:normal;color:#d0d0d0}
 #h-olum em.kafa{color:#ffd24a}
 #h-akis{left:16px;bottom:128px;max-width:min(420px,60vw);font-size:15px;line-height:1.5;text-shadow:0 1px 3px #000;overflow-wrap:anywhere}
-.ikon{display:inline-block;flex:none;width:72px;height:24px;background:currentColor;-webkit-mask:url(veri/ikon.webp) calc(var(--x)*25%) calc(var(--y)*100%/9)/500% 1000% no-repeat;mask:url(veri/ikon.webp) calc(var(--x)*25%) calc(var(--y)*100%/9)/500% 1000% no-repeat;font-style:normal}
+.ikon{display:inline-block;flex:none;width:72px;height:24px;background:currentColor;-webkit-mask:url(veri/ikon2.webp) calc(var(--x)*25%) calc(var(--y)*50%)/500% 300% no-repeat;mask:url(veri/ikon2.webp) calc(var(--x)*25%) calc(var(--y)*50%)/500% 300% no-repeat;font-style:normal}
 .ikon.yazi{width:auto;height:auto;background:none;-webkit-mask:none;mask:none;font-size:13px}
 #h-mesaj{left:50%;top:19%;transform:translateX(-50%);display:grid;gap:4px;padding:14px 30px;border-radius:4px;background:var(--cam);text-align:center;pointer-events:none}
 #e-oyun:has(#h-tablo:not([hidden])) #h-mesaj{top:9.5%}
@@ -329,3 +329,5 @@ html:not(.dk) .yalniz-dokun,.dk .yalniz-fare,#h-cevir{display:none!important}
   #h-cevir h2{margin:0;font-size:32px;font-weight:600;letter-spacing:-.03em}
   #h-cevir p{max-width:32ch;margin:0 0 10px;color:#cfcfcf;font-size:16px;line-height:1.45}
 }
+/* emeği geçenler */
+.emek { margin-top: 28px; font-size: 14px; } .emek summary { cursor: pointer; font-weight: 600; padding: 10px 0; } .emek p { margin: 4px 0 10px; line-height: 1.5; } .emek ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; } .emek a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
