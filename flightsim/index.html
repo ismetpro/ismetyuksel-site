@@ -14,11 +14,13 @@
   <link rel="icon" href="../icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="manifest" href="app.webmanifest">
-  <link rel="stylesheet" href="../style.css?v=6">
+  <link rel="stylesheet" href="../style.css?v=14">
   <link rel="stylesheet" href="touch.css?v=5">
+  <link rel="stylesheet" href="hangar.css?v=1">
   <script src="touch.js?v=5" defer></script>
-  <script src="room.js?v=5" defer></script>
-  <script src="start.js?v=5" defer></script>
+  <script src="room.js?v=6" defer></script>
+  <script src="hangar.js?v=1" defer></script>
+  <script src="start.js?v=6" defer></script>
 </head>
 <body>
   <main class="sim">
@@ -91,13 +93,31 @@
         <p id="info">Uçağını ve havalimanını seç, haritada rotanı çiz, kalk ve in. Uçak, fareyle gösterdiğin yöne döner; W A S D ile de yönetilir. Uçarken H tuşu tuşları gösterir.</p>
         <p class="tip" id="tip" hidden></p>
         <a class="back" href="../game/">Ana sayfa</a>
-        <p class="made">Emeği geçenler: <span>İsmet Yüksel, Aras Cirit</span></p>
       </div>
       <div class="light"><img src="../jet.webp" width="1400" height="900" alt=""></div>
       <button class="slab" id="go" type="button"><span>Tek oyunculu</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
       <button class="slab plain" id="many" type="button"><span>Çok oyunculu</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
       <progress id="bar" max="1" value="0" aria-label="Yükleniyor" hidden></progress>
     </section>
+
+    <form class="hangar split" id="hangar" aria-labelledby="h-title" hidden>
+      <div class="dark">
+        <header>
+          <h2 id="h-title">Uçağını seç</h2>
+          <button class="back" id="h-back" type="button">Geri</button>
+        </header>
+        <div class="fleet" id="h-list" role="radiogroup" aria-labelledby="h-title"></div>
+      </div>
+      <div class="light">
+        <img id="h-image" width="416" height="232" alt="">
+        <div class="facts">
+          <h3 id="h-name"></h3>
+          <p id="h-text"></p>
+          <dl id="h-facts"></dl>
+        </div>
+      </div>
+      <button class="slab" id="h-go" type="submit"><i id="h-bar"></i><span id="h-label">İleri</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+    </form>
 
     <section class="room split" id="room" aria-labelledby="r-title" hidden>
       <div class="dark">

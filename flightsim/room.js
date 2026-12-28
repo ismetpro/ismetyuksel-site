@@ -419,6 +419,7 @@
   // ---------------------------------------------------------------- simülatörle alışveriş
   window.room = {
     invited, show,
+    get flying() { return flying; },
     set onhide(f) { onHide = f; },                              // panel kapanınca çağrılır
     close() { busy++; shut(room); flying = connecting = panel = false; $('room').hidden = true; },
     api: {
