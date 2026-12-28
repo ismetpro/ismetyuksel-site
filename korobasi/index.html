@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#15110c">
+<meta name="description" content="Kor Obası: tarayıcıda oynanan çok oyunculu strateji oyunu">
+<meta name="copyright" content="© İsmet Yüksel. Tüm hakları saklıdır.">
+<title>Kor Obası | İsmet Yüksel</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="stil.css">
+<script type="importmap">{"imports":{"three":"../lib/three/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="tuval"></canvas><canvas id="ust"></canvas><div id="kutu"></div>
+<div id="hud" hidden>
+  <header id="bar"><div id="kaynak"></div><div id="cagad"></div><div id="sure"></div><button id="menuac" aria-label="Menü">☰</button></header>
+  <div id="skor"></div><button id="anit" hidden></button><div id="ileti" role="status"></div>
+  <div id="alt"><div id="harkap"><canvas id="har" width="320" height="320"></canvas></div><section id="bilgi"></section><section id="emir"></section></div>
+  <div id="ipucu" hidden></div>
+  <div id="dok" hidden><button id="kutumod">Kutu seç</button><button id="ordum">Ordu</button><button id="birakm">Bırak</button></div>
+</div>
+<main id="giris"><div id="kart"></div></main>
+<script type="module" src="js/ana.js"></script>
+</body>
+</html>

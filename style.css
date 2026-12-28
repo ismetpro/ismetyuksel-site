@@ -26,7 +26,6 @@ h1{margin:0;font-weight:600;line-height:.95;letter-spacing:-.05em}
 .home .back{margin-bottom:auto}
 
 /* ---- ana sayfa: hakkımda */
-.about.split{grid-template:1fr/3fr 2fr}
 .about h1{font-size:clamp(64px,11.5vw,190px)}
 .about h1 span{display:block}
 .about .dark{gap:clamp(20px,3vw,40px)}
@@ -98,7 +97,6 @@ h1{margin:0;font-weight:600;line-height:.95;letter-spacing:-.05em}
   .split .dark{grid-row:auto}
   .split .light img{width:auto;height:92%;max-width:94%;max-height:none}
   .slab{font-size:24px}
-  .about.split{grid-template:3fr 2fr/1fr}
   .home h1,.about h1{font-size:clamp(64px,21vw,170px)}
   .home.split{grid-template-rows:minmax(0,4fr) minmax(0,2.5fr) repeat(4,minmax(60px,1fr))}
   .start{grid-template-rows:minmax(0,1fr) 24svh 84px 84px}
