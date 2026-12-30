@@ -96,7 +96,8 @@ h1{margin:0;font-weight:600;line-height:.95;letter-spacing:-.05em}
   .split .light img{width:auto;height:92%;max-width:94%;max-height:none}
   .slab{font-size:24px}
   .home h1,.about h1{font-size:clamp(64px,21vw,170px)}
-  .home.split{grid-template-rows:minmax(0,4fr) minmax(0,2fr) repeat(5,minmax(56px,1fr))}
+  .home.split{height:100svh;grid-template-rows:minmax(0,4fr) minmax(0,2fr) repeat(5,minmax(56px,1fr))}
+  .home.split h1{font-size:min(21vw,10.5svh)}
   .start{grid-template-rows:minmax(0,1fr) 24svh 84px 84px}
   .start h1{font-size:clamp(52px,17vw,130px)}
   .start progress,.start.one #go{grid-row:3/5;grid-column:1}
